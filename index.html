@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Persisch-Karten</title>
+<meta name="theme-color" content="#121417">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Persisch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vazirmatn@33.0.3/Vazirmatn-font-face.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Persisch-Karten</h1>
+  <span id="status" class="status" role="status" aria-live="polite"></span>
+</header>
+
+<main>
+  <!-- LERNEN -->
+  <section id="view-learn" class="view active">
+    <div id="learnSetup" class="panel">
+      <div class="stats" id="learnStats"></div>
+      <label>Kurs
+        <select id="learnCourse"></select>
+      </label>
+      <label>Richtung
+        <select id="learnDir">
+          <option value="fa-de">Persisch → Deutsch</option>
+          <option value="de-fa">Deutsch → Persisch</option>
+          <option value="mix">Beide Richtungen</option>
+        </select>
+      </label>
+      <label>Modus
+        <select id="learnMode">
+          <option value="due">Fällige und neue Karten</option>
+          <option value="all">Alle Karten, ohne Wertung</option>
+        </select>
+      </label>
+      <button id="startBtn" class="primary big">Lernen starten</button>
+      <button id="reloadBtn" class="ghost big">Vokabeln neu laden</button>
+    </div>
+
+    <div id="learnSession" class="hidden">
+      <div class="sessionbar">
+        <button id="quitBtn" class="ghost small">Beenden</button>
+        <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
+        <span id="progressText" aria-live="polite"></span>
+      </div>
+      <div id="card" class="card" tabindex="0" role="button" aria-label="Karte, zum Aufdecken tippen">
+        <div class="card-meta" id="cardMeta"></div>
+        <div class="card-front" id="cardFront"></div>
+        <div class="card-back hidden" id="cardBack"></div>
+        <button id="speakBtn" class="speak ghost small hidden">Vorlesen</button>
+      </div>
+      <div class="answer">
+        <button id="flipBtn" class="primary big">Aufdecken</button>
+        <div id="gradeBtns" class="grade hidden">
+          <button data-grade="again" class="again">Nochmal<small>1</small></button>
+          <button data-grade="good" class="good">Gewusst<small>2</small></button>
+          <button data-grade="easy" class="easy">Leicht<small>3</small></button>
+        </div>
+      </div>
+    </div>
+
+    <div id="learnDone" class="panel hidden">
+      <h2>Sitzung beendet</h2>
+      <p id="doneText"></p>
+      <button id="doneBtn" class="primary">Zurück</button>
+    </div>
+  </section>
+
+  <!-- VOKABELN -->
+  <section id="view-list" class="view">
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Suchen (Persisch, Umschrift, Deutsch)…">
+      <select id="listCourse"></select>
+    </div>
+    <div class="toolbar">
+      <button id="addBtn" class="primary small">+ Neue Karte</button>
+      <button id="checkListBtn" class="small">Angezeigte prüfen und ergänzen</button>
+      <button id="downloadBtn" class="ghost small">JSON herunterladen</button>
+      <span id="listCount" class="muted"></span>
+    </div>
+    <ul id="vocabList" class="vocab-list"></ul>
+  </section>
+
+  <!-- IMPORT -->
+  <section id="view-import" class="view">
+    <div class="panel">
+      <h2>Scans einlesen</h2>
+      <p class="muted">PDF, JPG oder PNG deiner Notizen. Jede Seite wird von Claude gelesen. Danach prüfst du die Vokabeln, bevor sie gespeichert werden.</p>
+      <label>Kurs / Lektion
+        <input id="impCourse" list="courseList" placeholder="z. B. Persisch A1 – VHS Herbst 2026">
+        <datalist id="courseList"></datalist>
+      </label>
+      <label>Dateien
+        <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png" multiple>
+      </label>
+      <label class="check"><input id="impAutoCheck" type="checkbox" checked> Danach automatisch prüfen und ergänzen (Rechtschreibung, Vokalisierung, Umschrift)</label>
+      <button id="impBtn" class="primary">Scans auslesen</button>
+      <div id="impLog" class="log" aria-live="polite"></div>
+    </div>
+
+    <div id="pendingWrap" class="panel hidden">
+      <div class="pending-head">
+        <h2>Prüfen <span id="pendingCount" class="muted"></span></h2>
+        <div class="pending-actions">
+          <button id="checkPendingBtn" class="small">Prüfen und ergänzen</button>
+          <button id="selAll" class="ghost small">Alle</button>
+          <button id="selNone" class="ghost small">Keine</button>
+          <button id="discardBtn" class="ghost small danger">Verwerfen</button>
+        </div>
+      </div>
+      <p class="legend"><span class="tag warn">unsicher</span> schwer lesbar oder ergänzt · <span class="tag fix">korrigiert</span> Rechtschreibung angepasst · <span class="tag dup">doppelt</span> schon vorhanden (abgewählt)</p>
+      <div id="pendingList"></div>
+      <button id="commitBtn" class="primary big">Ausgewählte zu GitHub speichern</button>
+    </div>
+  </section>
+
+  <!-- EINSTELLUNGEN -->
+  <section id="view-settings" class="view">
+    <form id="settingsForm" class="panel" autocomplete="off">
+      <h2>GitHub</h2>
+      <p class="muted">Zum Speichern der Vokabeln. Auf dem Handy nur nötig, wenn du den Lernfortschritt synchronisieren willst.</p>
+      <div class="row">
+        <label>Benutzer / Org<input name="owner" placeholder="dein-github-name"></label>
+        <label>Repository<input name="repo" placeholder="persisch-karten"></label>
+      </div>
+      <div class="row">
+        <label>Branch<input name="branch"></label>
+        <label>Datei<input name="path"></label>
+      </div>
+      <label>Token (fine-grained, nur dieses Repo, „Contents: Read and write“)
+        <input name="ghToken" type="password" placeholder="github_pat_…">
+      </label>
+      <button type="button" id="testGh" class="ghost small">Verbindung testen</button>
+
+      <h2>Claude (zum Auslesen der Scans)</h2>
+      <p class="muted">Nur am Laptop nötig. API-Key von console.anthropic.com.</p>
+      <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…"></label>
+      <label>Modell<input name="model"></label>
+      <label class="check"><input name="webSearch" type="checkbox"> Bei der Rechtschreibprüfung zusätzlich im Web nachschlagen (Websuche muss in der Anthropic-Konsole erlaubt sein, kostet etwas mehr)</label>
+      <label>Umschrift-Regeln
+        <textarea name="translitScheme" rows="4"></textarea>
+      </label>
+      <button type="button" id="testClaude" class="ghost small">Key testen</button>
+
+      <h2>Lernen</h2>
+      <label>Neue Karten pro Tag<input name="newPerDay" type="number" min="0" max="500"></label>
+      <label class="check"><input name="syncProgress" type="checkbox"> Lernfortschritt über GitHub synchronisieren (braucht Token)</label>
+
+      <button type="submit" class="primary big">Speichern</button>
+      <p class="muted small">Token und API-Key bleiben nur in diesem Browser auf diesem Gerät gespeichert und werden nie ins Repo geschrieben.</p>
+      <hr>
+      <button type="button" id="resetProgress" class="ghost small danger">Lernfortschritt auf diesem Gerät zurücksetzen</button>
+    </form>
+  </section>
+</main>
+
+<nav class="tabs" aria-label="Hauptnavigation">
+  <button data-view="learn" class="active" aria-current="page">Lernen</button>
+  <button data-view="list">Vokabeln</button>
+  <button data-view="import">Import</button>
+  <button data-view="settings">Einstellungen</button>
+</nav>
+
+<dialog id="editDialog">
+  <form method="dialog" id="editForm">
+    <h2 id="editTitle">Karte bearbeiten</h2>
+    <label>Persisch<input name="fa" dir="rtl" lang="fa" class="fa" required></label>
+    <label>Vokalisiert (mit Kurzvokalzeichen)<input name="faVocal" dir="rtl" lang="fa" class="fa"></label>
+    <label>Umschrift<input name="translit"></label>
+    <label>Deutsch<input name="de" required></label>
+    <label>Notizen<textarea name="notes" rows="2"></textarea></label>
+    <label>Kurs<input name="course" list="courseList"></label>
+    <div class="dialog-actions">
+      <button type="button" id="checkOneBtn" class="small">Prüfen und ergänzen</button>
+      <button value="delete" id="deleteBtn" class="ghost danger" formnovalidate>Löschen</button>
+      <span class="spacer"></span>
+      <button value="cancel" class="ghost" formnovalidate>Abbrechen</button>
+      <button value="save" class="primary">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="checkDialog">
+  <form method="dialog">
+    <h2>Vorschläge prüfen</h2>
+    <p class="muted small" id="checkSummary"></p>
+    <div id="checkList"></div>
+    <div class="dialog-actions">
+      <span class="spacer"></span>
+      <button value="cancel" class="ghost">Abbrechen</button>
+      <button value="apply" class="primary" id="checkApply">Übernehmen</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="imgDialog"><img id="imgFull" alt="Scan"><form method="dialog"><button class="primary">Schließen</button></form></dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>
