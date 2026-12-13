@@ -1,3 +1,22 @@
-{"version":1,
+{"version":1,"updated":"2026-12-13T12:07:04.370Z",
 "cards":[
+{"id":"b5c75041-182","fa":"مطالب","faVocal":"مَطالِب","translit":"motâleb","de":"Inhalt","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"5f5bf2a7-9e0","fa":"مطالبات","faVocal":"مُطالِبات","translit":"motâlebât","de":"Forderungen","notes":"Plural; Forderung","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"ab23323c-8a7","fa":"اعتراضات","faVocal":"اِعْتِراضات","translit":"e'terâzât","de":"Proteste","notes":"Plural","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"588f13f8-0d5","fa":"اعتراض","faVocal":"اِعْتِراض","translit":"e'terâz","de":"Protest","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"c0dd2d4b-c6b","fa":"نسل","faVocal":"نَسْل","translit":"nasl","de":"Generation","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"3be0cf88-f6f","fa":"مخالفت","faVocal":"مُخالَفَت","translit":"moxâlefat","de":"Opposition","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"dc56760d-cbc","fa":"سربازی","faVocal":"سَرْبازی","translit":"sarbâzi","de":"Wehrdienst","notes":"Im Heft steht deutsch „Soldat“, persisch „سربازی“ (eigentlich Wehrdienst; Soldat = سرباز)","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"b3040e0f-b2f","fa":"اجباری","faVocal":"اِجْباری","translit":"ejbâri","de":"obligatorisch","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"bdfa1ecf-552","fa":"سربازی اجباری","faVocal":"سَرْبازیِ اِجْباری","translit":"sarbâzi-ye ejbâri","de":"Wehrpflicht","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"6bdf7128-de4","fa":"حضور","faVocal":"حُضور","translit":"hozur","de":"Anwesenheit, Gegenwart","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"64fab9e3-f35","fa":"راهپیمایی","faVocal":"راهْپِیمایی","translit":"râhpeymâyi","de":"Marsch","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"fe07c28b-e2a","fa":"مسالمت‌آمیز","faVocal":"مُسالِمَت‌آمیز","translit":"mosâlemat-âmiz","de":"friedlich","notes":"Deutsche Bedeutung schwer lesbar","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"3ccb20b3-4aa","fa":"محدودیت","faVocal":"مَحْدودِیَّت","translit":"mahdudiyat","de":"Beschränkung","notes":"Schrift schwer lesbar","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"dad6ccda-111","fa":"هم‌زمان","faVocal":"هَمْزَمان","translit":"hamzamân","de":"gleichzeitig","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"378be457-1b1","fa":"اعتصاب‌","faVocal":"اِعْتِصاب‌","translit":"e'tesâb","de":"Streik","notes":"Plural","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"6cb1d883-6eb","fa":"مشابه","faVocal":"مُشابِه","translit":"mošâbeh","de":"ähnlich","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"396cbf04-e79","fa":"برقرار","faVocal":"بَرْقَرار","translit":"barqarâr","de":"stattfindend, hergestellt","notes":"Deutsche Bedeutung schwer lesbar","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"3d816f7e-9cf","fa":"علیه","faVocal":"عَلَیْهِ","translit":"aleyhe","de":"gegen","notes":"Deutsche Bedeutung schwer lesbar","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"},
+{"id":"04fe84ad-ade","fa":"وضعیت","faVocal":"وَضْعِیَّت","translit":"vaz'iyat","de":"Status","notes":"","course":"Hochbegabt 13.12.2026","source":"IMG_2453.JPG","added":"2026-12-13"}
 ]}
