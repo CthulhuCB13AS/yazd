@@ -23,19 +23,22 @@ github.com → Profilbild → **Settings → Developer settings → Personal acc
 - Ablaufdatum nach Wunsch, z. B. 1 Jahr
 
 ### 4. Claude-API-Key erstellen (zum Auslesen und Prüfen)
-console.anthropic.com → API Keys → Create Key. Unter „Billing“ ein kleines Guthaben aufladen.
+platform.claude.com (Claude Console) → Settings → API keys (platform.claude.com/settings/keys) → „Create key“, Linked account: du selbst. Key sofort kopieren. Unter „Billing“ ein kleines Guthaben aufladen.
 Die Kosten liegen typischerweise im Cent-Bereich pro Scan-Seite (aktuelle Preise: anthropic.com/pricing).
-Optional für die Websuche bei der Rechtschreibprüfung: in der Konsole unter Settings → Privacy/Tools die Websuche erlauben.
+Die Websuche für die Rechtschreibprüfung ist standardmäßig erlaubt. Prüfen lässt sich das in der Konsole unter Einstellungen → Funktionen („Websuche zulassen“).
 
 ### 5. App einrichten
 - **Laptop:** App öffnen → *Einstellungen* → Benutzer und Repo sind meist schon ausgefüllt → Token und API-Key eintragen → *Speichern*. Mit „Verbindung testen“ und „Key testen“ prüfen.
-- **Handy:** App öffnen → Teilen-Menü → **„Zum Home-Bildschirm“**. Hier brauchst du nichts einzutragen.
+- **Handy:** App öffnen → Teilen-Menü → **„Zum Home-Bildschirm“**. Zum Lernen musst du nichts eintragen.
   Optional: Token eintragen und „Lernfortschritt synchronisieren“ anhaken, wenn du auf mehreren Geräten lernst.
+  Optional: Claude-API-Key eintragen, damit Antworten auch inhaltlich geprüft werden (sonst nur wörtlich mit Tippfehler-Toleranz).
 
 ## Benutzung
 
 **Import (Laptop)**
-1. *Import* → Kurs/Lektion eintragen → Scans auswählen (mehrere Dateien, mehrseitige PDFs gehen).
+1. *Import* → Kurs/Lektion eintragen → Scans **in die Fläche ziehen** (Drag and Drop) oder über „Dateien auswählen“ hinzufügen.
+   Du kannst beliebig oft nachlegen: einzelne Fotos, mehrere PDFs, mehrseitige PDFs. Alles landet in einer Liste; einzelne Dateien lassen sich wieder entfernen, doppelte werden ignoriert.
+   Später weitere Seiten zum selben Kurs? Einfach denselben Kursnamen wählen (wird vorgeschlagen).
 2. „Scans auslesen“. Ist „automatisch prüfen und ergänzen“ angehakt, korrigiert Claude danach direkt die Rechtschreibung und ergänzt die vokalisierte Form und die Umschrift.
 3. Liste durchsehen und Felder bei Bedarf korrigieren. Markierungen: **unsicher** = schwer lesbar oder ergänzt, **korrigiert** = Schreibung geändert (die alte Form steht daneben), **doppelt** = gibt es schon (abgewählt). Ein Klick auf das Vorschaubild zeigt den Scan.
 4. „… zu GitHub speichern“. Nach ca. 1 Minute ist alles auf dem Handy da (dort ggf. „Vokabeln neu laden“).
@@ -48,10 +51,21 @@ Bereits ausgelesene, noch nicht gespeicherte Vokabeln bleiben auch nach einem Ne
 - Die Umschrift-Regeln (z. B. â, x, š, Ezâfe) lassen sich unter *Einstellungen* anpassen.
 
 **Lernen (Handy)**
-- Kurs und Richtung wählen (Persisch → Deutsch, Deutsch → Persisch oder beide).
-- Karte antippen zum Aufdecken, dann **Nochmal / Gewusst / Leicht**. Am Laptop gehen auch die Tasten Leertaste, 1, 2 und 3.
-- Wiederholungsplan nach dem Karteikasten-Prinzip: Gewusste Karten kommen nach 1, 2, 4, 8, 16 … Tagen wieder, „Nochmal“ holt die Karte in derselben Sitzung zurück.
-- „Neue Karten pro Tag“ in den Einstellungen (Standard 20).
+- Kurs wählen: **„Zufällig aus allen Kursen“**, „Alle Kurse“ oder ein einzelner Kurs. Bei Kursen kannst du zwischen Wiederholungsplan und zufälliger Reihenfolge wählen.
+- Richtung (Persisch → Deutsch, Deutsch → Persisch oder beide) und Karten pro Runde einstellen.
+- Antwort eintippen und mit **Enter** oder **Prüfen** abschicken. Mit Enter geht es auch zur nächsten Karte.
+  - Persisch → Deutsch: deutsche Bedeutung eintippen. Artikel, Groß-/Kleinschreibung, ä/ae und kleine Tippfehler werden ignoriert. Bei mehreren Bedeutungen („Haus, Zuhause“) reicht eine.
+  - Deutsch → Persisch: in persischer Schrift **oder** Umschrift („ketab“, „ketâb“, „khane“, „xâne“ – alles richtig).
+  - Passt die Antwort nicht wörtlich, prüft Claude sie inhaltlich, z. B. „ich gehe“ statt „gehen“ oder ein Synonym. Dafür muss der API-Key auch auf dem Handy eingetragen sein. Ohne Key wird nur wörtlich verglichen (mit Tippfehler-Toleranz).
+  - Wird eine richtige Antwort trotzdem als falsch gewertet, kannst du sie mit „Doch richtig“ korrigieren.
+- **Sprechen:** Statt zu tippen kannst du die Antwort einsprechen (Spracherkennung des Browsers). Deutsch funktioniert in Chrome und Safari zuverlässig. Persisch hängt vom Gerät ab, siehe unten.
+- Falsch beantwortete Karten kommen in derselben Runde bis zu zweimal wieder. Am Ende siehst du eine Liste zum Wiederholen.
+- Wiederholungsplan nach dem Karteikasten-Prinzip: Richtig beantwortete Karten kommen nach 1, 2, 4, 8, 16 … Tagen wieder.
+
+**Spracheingabe – was geht wo**
+- **Android (Chrome):** Der Knopf „Sprechen“ funktioniert für Deutsch. Für Persisch muss die Google-Spracherkennung Persisch unterstützen; falls nicht, kommt eine Meldung.
+- **iPhone (Safari):** Der Knopf nutzt die Diktierfunktion von iOS. Deutsch geht. Persisch nur, wenn iOS Diktat für Persisch anbietet. Als App vom Home-Bildschirm kann die Spracherkennung eingeschränkt sein; dann im normalen Safari öffnen.
+- Alternativ geht immer das **Mikrofon der Handy-Tastatur**: ins Antwortfeld tippen, auf der Tastatur das Mikrofon antippen und sprechen.
 
 ## Dateien
 | Datei | Inhalt |

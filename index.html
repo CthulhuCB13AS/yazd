@@ -29,6 +29,12 @@
       <label>Kurs
         <select id="learnCourse"></select>
       </label>
+      <label id="learnModeWrap">Reihenfolge
+        <select id="learnMode">
+          <option value="due">Wiederholungsplan (fällige und neue Karten)</option>
+          <option value="all">Zufällig</option>
+        </select>
+      </label>
       <label>Richtung
         <select id="learnDir">
           <option value="fa-de">Persisch → Deutsch</option>
@@ -36,10 +42,13 @@
           <option value="mix">Beide Richtungen</option>
         </select>
       </label>
-      <label>Modus
-        <select id="learnMode">
-          <option value="due">Fällige und neue Karten</option>
-          <option value="all">Alle Karten, ohne Wertung</option>
+      <label>Karten pro Runde
+        <select id="learnCount">
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="30">30</option>
+          <option value="50">50</option>
+          <option value="0">alle</option>
         </select>
       </label>
       <button id="startBtn" class="primary big">Lernen starten</button>
@@ -50,28 +59,42 @@
       <div class="sessionbar">
         <button id="quitBtn" class="ghost small">Beenden</button>
         <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
-        <span id="progressText" aria-live="polite"></span>
+        <span id="progressText"></span>
       </div>
-      <div id="card" class="card" tabindex="0" role="button" aria-label="Karte, zum Aufdecken tippen">
+      <div id="card" class="card">
         <div class="card-meta" id="cardMeta"></div>
         <div class="card-front" id="cardFront"></div>
         <div class="card-back hidden" id="cardBack"></div>
         <button id="speakBtn" class="speak ghost small hidden">Vorlesen</button>
       </div>
-      <div class="answer">
-        <button id="flipBtn" class="primary big">Aufdecken</button>
-        <div id="gradeBtns" class="grade hidden">
-          <button data-grade="again" class="again">Nochmal<small>1</small></button>
-          <button data-grade="good" class="good">Gewusst<small>2</small></button>
-          <button data-grade="easy" class="easy">Leicht<small>3</small></button>
+
+      <form id="answerForm" class="answer" autocomplete="off">
+        <label for="answerInput" id="answerLabel">Deine Antwort</label>
+        <div class="answer-row">
+          <input id="answerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+          <button type="button" id="micBtn" class="hidden" aria-pressed="false">Sprechen</button>
+        </div>
+        <div class="answer-actions">
+          <button type="button" id="dontKnowBtn" class="ghost">Weiß ich nicht</button>
+          <button type="submit" id="checkBtn" class="primary">Prüfen</button>
+        </div>
+      </form>
+
+      <div id="result" class="result hidden" role="status" aria-live="assertive">
+        <p id="verdict" class="verdict"></p>
+        <p id="feedback" class="feedback"></p>
+        <div class="answer-actions">
+          <button type="button" id="overrideBtn" class="ghost small hidden">Doch richtig</button>
+          <button type="button" id="nextBtn" class="primary">Weiter</button>
         </div>
       </div>
     </div>
 
     <div id="learnDone" class="panel hidden">
-      <h2>Sitzung beendet</h2>
+      <h2>Runde beendet</h2>
       <p id="doneText"></p>
-      <button id="doneBtn" class="primary">Zurück</button>
+      <div id="doneWrong"></div>
+      <button id="doneBtn" class="primary big">Zurück</button>
     </div>
   </section>
 
@@ -94,14 +117,20 @@
   <section id="view-import" class="view">
     <div class="panel">
       <h2>Scans einlesen</h2>
-      <p class="muted">PDF, JPG oder PNG deiner Notizen. Jede Seite wird von Claude gelesen. Danach prüfst du die Vokabeln, bevor sie gespeichert werden.</p>
+      <p class="muted">Sammle beliebig viele Seiten für einen Kurs: einzelne Fotos, mehrere PDFs oder mehrseitige PDFs. Jede Seite wird von Claude gelesen. Danach prüfst du die Vokabeln, bevor sie gespeichert werden.</p>
       <label>Kurs / Lektion
         <input id="impCourse" list="courseList" placeholder="z. B. Persisch A1 – VHS Herbst 2026">
         <datalist id="courseList"></datalist>
       </label>
-      <label>Dateien
-        <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png" multiple>
-      </label>
+      <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Scans hierher ziehen oder Dateien auswählen">
+        <p class="dz-main">Scans hierher ziehen</p>
+        <p class="muted">oder <span class="linklike">Dateien auswählen</span> (PDF, JPG, PNG, mehrere auf einmal)</p>
+        <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png" multiple class="sr-only" tabindex="-1">
+      </div>
+      <div id="fileListWrap" class="hidden">
+        <div class="file-head"><span id="fileCount"></span><button type="button" id="clearFiles" class="ghost small">Alle entfernen</button></div>
+        <ol id="fileList" class="file-list"></ol>
+      </div>
       <label class="check"><input id="impAutoCheck" type="checkbox" checked> Danach automatisch prüfen und ergänzen (Rechtschreibung, Vokalisierung, Umschrift)</label>
       <button id="impBtn" class="primary">Scans auslesen</button>
       <div id="impLog" class="log" aria-live="polite"></div>
@@ -139,17 +168,18 @@
       <label>Token (fine-grained, nur dieses Repo, „Contents: Read and write“)
         <input name="ghToken" type="password" placeholder="github_pat_…">
       </label>
-      <button type="button" id="testGh" class="ghost small">Verbindung testen</button>
+      <div class="test-row"><button type="button" id="testGh" class="small">Verbindung testen</button><span id="ghTestResult" class="test-result" role="status" aria-live="polite"></span></div>
 
-      <h2>Claude (zum Auslesen der Scans)</h2>
-      <p class="muted">Nur am Laptop nötig. API-Key von console.anthropic.com.</p>
+      <h2>Claude</h2>
+      <p class="muted">Am Laptop zum Auslesen der Scans. Auf dem Handy optional: Dann werden Antworten, die nicht wörtlich passen, inhaltlich geprüft (z. B. „ich gehe“ statt „gehen“). API-Key aus der Claude Console (platform.claude.com/settings/keys).</p>
       <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…"></label>
-      <label>Modell<input name="model"></label>
-      <label class="check"><input name="webSearch" type="checkbox"> Bei der Rechtschreibprüfung zusätzlich im Web nachschlagen (Websuche muss in der Anthropic-Konsole erlaubt sein, kostet etwas mehr)</label>
+      <label>Modell zum Auslesen und Prüfen<input name="model"></label>
+      <label>Modell zum Bewerten der Antworten (schnell)<input name="judgeModel"></label>
+      <label class="check"><input name="webSearch" type="checkbox"> Bei der Rechtschreibprüfung zusätzlich im Web nachschlagen (standardmäßig erlaubt, kostet etwas mehr)</label>
       <label>Umschrift-Regeln
         <textarea name="translitScheme" rows="4"></textarea>
       </label>
-      <button type="button" id="testClaude" class="ghost small">Key testen</button>
+      <div class="test-row"><button type="button" id="testClaude" class="small">Key testen</button><span id="claudeTestResult" class="test-result" role="status" aria-live="polite"></span></div>
 
       <h2>Lernen</h2>
       <label>Neue Karten pro Tag<input name="newPerDay" type="number" min="0" max="500"></label>

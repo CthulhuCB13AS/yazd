@@ -46,7 +46,7 @@ function loadSettings() {
     owner: g.owner, repo: g.repo, branch: 'main', path: 'data/vocab.json', ghToken: '',
     apiKey: '', model: 'claude-sonnet-5-5', newPerDay: 20, syncProgress: false,
     webSearch: false, translitScheme: DEFAULT_SCHEME,
-    learnCourse: '', learnDir: 'fa-de', learnMode: 'due',
+    learnCourse: '__random__', learnDir: 'fa-de', learnMode: 'due', learnCount: 20, judgeModel: 'claude-haiku-5-5',
   }, load(K.settings, {}));
 }
 const saveSettings = () => store(K.settings, S.settings);
@@ -79,7 +79,7 @@ const b64decode = b64 => new TextDecoder().decode(Uint8Array.from(atob(b64.repla
 const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 async function gh(path, opts = {}) {
   const s = S.settings;
-  return fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}/${path}`, {
+  return fetch(`https://api.github.com/repos/${encodeURIComponent(s.owner)}/${encodeURIComponent(s.repo)}${path ? '/' + path : ''}`, {
     cache: 'no-store', ...opts,
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${s.ghToken}`, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) },
   });
@@ -197,33 +197,46 @@ function newTodayCount() { const n = load(K.newToday, {}); return n.date === tod
 function bumpNewToday() { store(K.newToday, { date: today(), n: newTodayCount() + 1 }); }
 
 /* ---------- Lernen ---------- */
+const RANDOM = '__random__';
 function filteredCards(course) {
-  return S.vocab.cards.filter(c => !course || (c.course || 'Ohne Kurs') === course);
+  return S.vocab.cards.filter(c => !course || course === RANDOM || (c.course || 'Ohne Kurs') === course);
 }
 function itemsFor(course, dir) {
-  const dirs = dir === 'mix' ? ['fa-de', 'de-fa'] : [dir];
   const out = [];
-  for (const card of filteredCards(course)) for (const d of dirs) out.push({ card, dir: d, key: `${card.id}|${d}` });
+  for (const card of filteredCards(course)) {
+    const dirs = dir === 'mix' ? [Math.random() < .5 ? 'fa-de' : 'de-fa'] : [dir];
+    for (const d of dirs) out.push({ card, dir: d, key: `${card.id}|${d}` });
+  }
   return out;
 }
 function counts(course, dir) {
   const now = Date.now(); let due = 0, fresh = 0;
-  for (const it of itemsFor(course, dir)) { const p = S.progress[it.key]; if (!p) fresh++; else if (p.due <= now) due++; }
+  const dirs = dir === 'mix' ? ['fa-de', 'de-fa'] : [dir];
+  for (const c of filteredCards(course)) for (const d of dirs) {
+    const p = S.progress[`${c.id}|${d}`]; if (!p) fresh++; else if (p.due <= now) due++;
+  }
   return { due, fresh, total: filteredCards(course).length };
 }
 function renderLearnSetup() {
-  const sel = $('#learnCourse'), cur = S.settings.learnCourse;
-  sel.innerHTML = `<option value="">Alle Kurse</option>` + courses().map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const sel = $('#learnCourse'), cur = S.settings.learnCourse ?? RANDOM;
+  sel.innerHTML = `<option value="${RANDOM}">Zufällig aus allen Kursen</option><option value="">Alle Kurse</option>` +
+    courses().map(c => `<option>${esc(c)}</option>`).join('');
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : RANDOM;
   $('#learnDir').value = S.settings.learnDir; $('#learnMode').value = S.settings.learnMode;
+  $('#learnCount').value = String(S.settings.learnCount);
+  const random = sel.value === RANDOM;
+  $('#learnModeWrap').classList.toggle('hidden', random);
   const { due, fresh, total } = counts(sel.value, $('#learnDir').value);
   const newLeft = Math.max(0, S.settings.newPerDay - newTodayCount());
-  $('#learnStats').innerHTML = total
-    ? `<div><b>${due}</b><span>fällig</span></div><div><b>${Math.min(fresh, newLeft)}</b><span>neu heute</span></div><div><b>${total}</b><span>Karten</span></div>`
-    : `<p class="muted">Noch keine Vokabeln. Lade am Laptop unter <b>Import</b> Scans hoch.</p>`;
+  $('#learnStats').innerHTML = !S.vocab.cards.length
+    ? `<p class="muted">Noch keine Vokabeln. Lade am Laptop unter <b>Import</b> Scans hoch.</p>`
+    : `<div><b>${due}</b><span>fällig</span></div><div><b>${Math.min(fresh, newLeft)}</b><span>neu heute</span></div><div><b>${total}</b><span>Karten</span></div>`;
 }
 function startSession() {
-  const course = $('#learnCourse').value, dir = $('#learnDir').value, mode = $('#learnMode').value;
-  Object.assign(S.settings, { learnCourse: course, learnDir: dir, learnMode: mode }); saveSettings();
+  const course = $('#learnCourse').value, dir = $('#learnDir').value;
+  const mode = course === RANDOM ? 'all' : $('#learnMode').value;
+  const count = Number($('#learnCount').value) || Infinity;
+  Object.assign(S.settings, { learnCourse: course, learnDir: dir, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) }); saveSettings();
   const items = itemsFor(course, dir);
   let queue;
   if (mode === 'all') queue = shuffle(items.slice());
@@ -231,7 +244,6 @@ function startSession() {
     const now = Date.now();
     const due = items.filter(it => S.progress[it.key] && S.progress[it.key].due <= now);
     const fresh = items.filter(it => !S.progress[it.key]).slice(0, Math.max(0, S.settings.newPerDay - newTodayCount()));
-    // fällige Karten gemischt, neue Karten (in Notiz-Reihenfolge) gleichmäßig eingestreut
     const d = shuffle(due), total = d.length + fresh.length; let di = 0, fi = 0;
     queue = [];
     for (let i = 0; i < total; i++) {
@@ -239,14 +251,16 @@ function startSession() {
       queue.push(takeFresh ? fresh[fi++] : d[di++]);
     }
   }
-  if (!queue.length) { toast(items.length ? 'Heute ist nichts fällig. wähle „Alle Karten“ zum freien Üben.' : 'Keine Karten in dieser Auswahl.'); return; }
-  S.session = { queue, pos: 0, mode, total: queue.length, stats: { again: 0, good: 0, easy: 0 }, seen: new Set() };
+  queue = queue.slice(0, count);
+  if (!queue.length) { toast(items.length ? 'Heute ist nichts fällig. Wähle „Zufällig“ zum freien Üben.' : 'Keine Karten in dieser Auswahl.'); return; }
+  S.session = { queue, pos: 0, total: queue.length, right: 0, wrong: [], retries: {}, phase: 'ask' };
   $('#learnSetup').classList.add('hidden'); $('#learnDone').classList.add('hidden'); $('#learnSession').classList.remove('hidden');
   showCard();
 }
 const faVoice = () => ('speechSynthesis' in window) && speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('fa'));
 function showCard() {
   const s = S.session, it = s.queue[s.pos], c = it.card;
+  s.phase = 'ask'; s.result = null;
   const fa = `<div class="fa big" dir="rtl" lang="fa">${esc(c.fa)}</div>`;
   const de = `<div class="de big">${esc(c.de)}</div>`;
   const tr = c.translit ? `<div class="translit">${esc(c.translit)}</div>` : '';
@@ -256,58 +270,200 @@ function showCard() {
   $('#cardBack').innerHTML = (it.dir === 'fa-de' ? voc + de + tr : fa + voc + tr) + notes;
   const p = S.progress[it.key];
   $('#cardMeta').innerHTML = `<span>${esc(c.course || '')}</span><span>${!p ? 'neu' : 'Fach ' + p.box}</span>`;
-  $('#cardBack').classList.add('hidden'); $('#card').classList.remove('flipped');
-  $('#flipBtn').classList.remove('hidden'); $('#gradeBtns').classList.add('hidden');
+  $('#cardBack').classList.add('hidden'); $('#card').className = 'card';
   $('#speakBtn').classList.toggle('hidden', !(faVoice() && it.dir === 'fa-de'));
-  const done = s.pos, total = s.queue.length;
-  $('#progressFill').style.width = `${(done / total) * 100}%`;
-  $('#progressText').textContent = `${done}/${total}`;
-  $('#card').focus({ preventScroll: true });
-}
-function flip() {
-  if (!S.session || !$('#cardBack').classList.contains('hidden')) return;
-  $('#cardBack').classList.remove('hidden'); $('#card').classList.add('flipped');
-  $('#flipBtn').classList.add('hidden'); $('#gradeBtns').classList.remove('hidden');
-  const it = S.session.queue[S.session.pos];
-  $('#speakBtn').classList.toggle('hidden', !faVoice());
+  const inp = $('#answerInput');
+  inp.value = ''; inp.disabled = false;
+  const toFa = it.dir === 'de-fa';
+  inp.dir = toFa ? 'auto' : 'ltr'; inp.lang = toFa ? 'fa' : 'de'; inp.classList.toggle('fa', toFa);
+  $('#answerLabel').textContent = toFa ? 'Auf Persisch (persische Schrift oder Umschrift)' : 'Auf Deutsch';
+  inp.placeholder = toFa ? 'z. B. ketâb oder کتاب' : 'Bedeutung eingeben';
+  $('#answerForm').classList.remove('hidden'); $('#result').classList.add('hidden');
+  $('#checkBtn').disabled = false; $('#checkBtn').textContent = 'Prüfen';
+  $('#micBtn').classList.toggle('hidden', !SpeechRec);
+  $('#progressFill').style.width = `${(s.pos / s.queue.length) * 100}%`;
+  $('#progressText').textContent = `${s.pos + 1}/${s.queue.length}`;
+  inp.focus({ preventScroll: true });
 }
 function speak() {
   const v = faVoice(); if (!v) return;
   const u = new SpeechSynthesisUtterance(S.session.queue[S.session.pos].card.fa); u.voice = v; u.lang = v.lang;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
-function grade(g) {
-  const s = S.session; if (!s || $('#cardBack').classList.contains('hidden')) return;
-  const it = s.queue[s.pos]; s.stats[g]++;
-  if (s.mode === 'due') {
-    const now = Date.now();
-    const p = S.progress[it.key] || { box: 0, reps: 0, lapses: 0 };
-    if (!S.progress[it.key]) bumpNewToday();
-    if (g === 'again') {
-      if (p.box > 1) p.lapses = (p.lapses || 0) + 1;
-      p.box = 0; p.due = now;
-      s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, it); // später nochmal
-    } else {
-      p.box = Math.min(MAX_BOX, (p.box || 0) + (g === 'easy' ? 2 : 1));
-      p.due = startOfDay(now) + INTERVALS[p.box] * DAY + 3 * 3600000; // ab 03:00 des Zieltags fällig
-    }
-    p.reps = (p.reps || 0) + 1; p.last = now;
-    S.progress[it.key] = p; saveProgress();
-  } else if (g === 'again') {
-    s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, it);
+
+/* --- Antwort prüfen: erst lokal (Tippfehler, Artikel, Schreibvarianten), dann ggf. Claude --- */
+const DE_STOP = new Set(['der', 'die', 'das', 'den', 'dem', 'des', 'ein', 'eine', 'einen', 'einem', 'einer', 'eines', 'sich', 'zu', 'ich', 'du', 'er', 'sie', 'es', 'wir', 'ihr', 'man', 'etw', 'etwas', 'jdn', 'jdm', 'jmd', 'jemanden', 'jemandem', 'to', 'the', 'a', 'an']);
+const normDe = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ')
+  .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+  .replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w && !DE_STOP.has(w)).join(' ');
+const normLat = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ')
+  .replace(/kh/g, 'x').replace(/sh/g, 's').replace(/ch/g, 'c').replace(/zh/g, 'z').replace(/gh/g, 'q')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/aa/g, 'a').replace(/ou|oo/g, 'u').replace(/ee/g, 'i').replace(/[^a-z0-9]/g, '');
+const hasArabic = s => /[؀-ۿ]/.test(s);
+const alts = (s, norm) => String(s || '').split(/[,;\/\n]|\boder\b|،/).map(norm).filter(Boolean);
+/** Editierdistanz; vertauschte Nachbarbuchstaben zählen als ein Fehler. */
+function lev(a, b) {
+  if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...new Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+    if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
   }
+  return d[a.length][b.length];
+}
+const tolerance = len => len <= 3 ? 0 : len <= 7 ? 1 : Math.floor(len / 6) + 1;
+/** 'exact' | 'typo' | null */
+function localMatch(answer, expectedList) {
+  let best = null;
+  for (const e of expectedList) {
+    if (!e) continue;
+    if (answer === e) return 'exact';
+    if (lev(answer, e) <= tolerance(e.length)) best = 'typo';
+  }
+  return best;
+}
+function localGrade(it, answer) {
+  const c = it.card;
+  if (it.dir === 'fa-de') return localMatch(normDe(answer), alts(c.de, normDe));
+  if (hasArabic(answer)) return localMatch(normFa(answer), [...alts(c.fa, normFa), ...alts(c.faVocal, normFa)]);
+  return localMatch(normLat(answer), alts(c.translit, normLat));
+}
+async function claudeGrade(it, answer) {
+  const c = it.card;
+  const asked = it.dir === 'fa-de' ? `das persische Wort „${c.fa}“ (${c.translit || ''}) auf Deutsch` : `das deutsche Wort „${c.de}“ auf Persisch`;
+  const prompt = `Du bewertest Antworten in einem Vokabeltrainer Persisch–Deutsch. Gefragt war ${asked}.
+Musterlösung: Persisch „${c.fa}“, Umschrift „${c.translit || '–'}“, Deutsch „${c.de}“${c.notes ? `, Notiz: ${c.notes}` : ''}.
+Antwort des Lernenden: „${answer}“
+
+Werte als "correct", wenn die Bedeutung stimmt, auch bei kleinen grammatischen Abweichungen (Artikel, Person oder Zahl, Infinitiv statt konjugierter Form oder umgekehrt, Tippfehler, gleichwertiges Synonym, persische Antwort in Umschrift statt Schrift, fehlender Halbabstand oder fehlende Ezâfe). Werte als "wrong", wenn es ein anderes Wort ist oder die Bedeutung nicht stimmt.
+Antworte nur mit JSON: {"verdict":"correct" oder "wrong","feedback":"ein kurzer Satz auf Deutsch, z. B. was genau abweicht"}`;
+  let timer;
+  const text = await Promise.race([
+    claudeCall([{ type: 'text', text: prompt }], 300, undefined, S.settings.judgeModel || S.settings.model),
+    new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Zeitüberschreitung')), 15000); }),
+  ]).finally(() => clearTimeout(timer));
+  const j = parseJson(text);
+  return { ok: j.verdict === 'correct', feedback: String(j.feedback || '') };
+}
+async function checkAnswer(e) {
+  e?.preventDefault();
+  const s = S.session; if (!s || s.phase !== 'ask') return;
+  const answer = $('#answerInput').value.trim();
+  if (!answer) return dontKnow();
+  s.phase = 'checking';
+  const it = s.queue[s.pos];
+  const local = localGrade(it, answer);
+  if (local) return showResult(true, local === 'exact' ? '' : 'Kleine Abweichung in der Schreibung – richtig gewertet.', answer);
+  if (S.settings.apiKey && navigator.onLine !== false) {
+    $('#checkBtn').disabled = true; $('#checkBtn').textContent = 'Prüfe …'; $('#answerInput').disabled = true;
+    try { const r = await claudeGrade(it, answer); return showResult(r.ok, r.feedback, answer); }
+    catch (err) { console.warn(err); return showResult(false, 'Inhaltliche Prüfung gerade nicht möglich – nur wörtlicher Vergleich.', answer, true); }
+  }
+  showResult(false, '', answer, true);
+}
+function dontKnow() {
+  const s = S.session; if (!s || s.phase !== 'ask') return;
+  showResult(false, '', '');
+}
+function showResult(ok, feedback, answer, offerOverride) {
+  const s = S.session; s.phase = 'result'; s.result = { ok, answer };
+  $('#cardBack').classList.remove('hidden');
+  $('#card').className = 'card ' + (ok ? 'is-right' : 'is-wrong');
+  $('#speakBtn').classList.toggle('hidden', !faVoice());
+  $('#answerForm').classList.add('hidden'); $('#result').classList.remove('hidden');
+  $('#verdict').textContent = ok ? 'Richtig' : (answer ? 'Leider falsch' : 'Lösung');
+  $('#verdict').className = 'verdict ' + (ok ? 'right' : 'wrong');
+  $('#feedback').innerHTML = (answer ? `Deine Antwort: <b>${esc(answer)}</b>` : '') + (feedback ? `<span class="fb-note">${esc(feedback)}</span>` : '');
+  $('#overrideBtn').classList.toggle('hidden', ok || !answer);
+  record(ok);
+  $('#nextBtn').focus({ preventScroll: true });
+}
+/** Neuen Stand einer Karte berechnen. Nur fällige oder neue Karten steigen ein Fach auf. */
+function applyProgress(ok, base) {
+  const now = Date.now(), p = base ? { ...base } : { box: 0, reps: 0, lapses: 0 };
+  if (ok) {
+    if (!base || base.due <= now) { p.box = Math.min(MAX_BOX, (p.box || 0) + 1); p.due = startOfDay(now) + INTERVALS[p.box] * DAY + 3 * 3600000; }
+  } else {
+    if (p.box > 1) p.lapses = (p.lapses || 0) + 1;
+    p.box = 0; p.due = now;
+  }
+  p.reps = (p.reps || 0) + 1; p.last = now;
+  return p;
+}
+/** Ergebnis buchen. Falsche Karten kommen in derselben Runde nochmal. */
+function record(ok) {
+  const s = S.session, it = s.queue[s.pos];
+  const prev = S.progress[it.key];
+  s.prevProgress = prev ? { ...prev } : null;
+  if (!prev) bumpNewToday();
+  S.progress[it.key] = applyProgress(ok, prev);
+  if (ok) s.right++;
+  else {
+    s.wrong.push(it);
+    s.retries[it.key] = (s.retries[it.key] || 0) + 1;
+    if (s.retries[it.key] <= 2) s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { ...it, retry: true }); // höchstens 2× pro Runde
+  }
+  saveProgress();
+}
+function overrideRight() {
+  const s = S.session; if (!s || s.phase !== 'result' || s.result.ok) return;
+  const it = s.queue[s.pos];
+  const idx = s.queue.findIndex((x, i) => i > s.pos && x.retry && x.key === it.key);
+  if (idx > 0) { s.queue.splice(idx, 1); s.retries[it.key]--; }
+  const wi = s.wrong.lastIndexOf(it); if (wi >= 0) s.wrong.splice(wi, 1);
+  S.progress[it.key] = applyProgress(true, s.prevProgress); saveProgress();
+  s.right++; s.result.ok = true;
+  $('#verdict').textContent = 'Richtig (von dir korrigiert)'; $('#verdict').className = 'verdict right';
+  $('#card').className = 'card is-right'; $('#overrideBtn').classList.add('hidden');
+  $('#nextBtn').focus();
+}
+function nextCard() {
+  const s = S.session; if (!s || s.phase !== 'result') return;
   s.pos++;
   if (s.pos >= s.queue.length) endSession(); else showCard();
 }
 function endSession(aborted) {
-  const s = S.session; S.session = null;
+  const s = S.session; S.session = null; stopListening();
   $('#learnSession').classList.add('hidden');
   if (aborted || !s) { $('#learnSetup').classList.remove('hidden'); renderLearnSetup(); }
   else {
-    $('#doneText').textContent = `${s.stats.good + s.stats.easy} gewusst · ${s.stats.again}× nochmal`;
+    const uniqWrong = [...new Map(s.wrong.map(w => [w.card.id, w.card])).values()];
+    $('#doneText').textContent = `${s.total} Karten · ${s.total - uniqWrong.length} beim ersten Mal richtig · ${uniqWrong.length} falsch`;
+    $('#doneWrong').innerHTML = uniqWrong.length ? `<h3>Zum Wiederholen</h3><ul class="vocab-list">${uniqWrong.map(c =>
+      `<li><div class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</div><div class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span></div></li>`).join('')}</ul>` : '';
     $('#learnDone').classList.remove('hidden');
   }
-  if (S.settings.syncProgress && hasGh() && s && s.mode === 'due') syncProgress(true);
+  if (S.settings.syncProgress && hasGh() && s) syncProgress(true);
+}
+
+/* --- Spracheingabe (Web Speech API) --- */
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function stopListening() { if (rec) { try { rec.abort(); } catch { } rec = null; } const b = $('#micBtn'); b.setAttribute('aria-pressed', 'false'); b.textContent = 'Sprechen'; b.classList.remove('listening'); }
+function toggleListening() {
+  if (rec) return stopListening();
+  const s = S.session; if (!s || s.phase !== 'ask' || !SpeechRec) return;
+  const it = s.queue[s.pos];
+  rec = new SpeechRec();
+  rec.lang = it.dir === 'fa-de' ? 'de-DE' : 'fa-IR';
+  rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
+  const b = $('#micBtn'); b.setAttribute('aria-pressed', 'true'); b.textContent = 'Hört zu …'; b.classList.add('listening');
+  let final = '';
+  rec.onresult = ev => {
+    let txt = '';
+    for (const r of ev.results) { txt += r[0].transcript; if (r.isFinal) final = txt; }
+    $('#answerInput').value = txt;
+  };
+  rec.onerror = ev => {
+    const m = { 'not-allowed': 'Mikrofon-Zugriff wurde nicht erlaubt.', 'service-not-allowed': 'Spracherkennung ist auf diesem Gerät nicht verfügbar.',
+      'language-not-supported': 'Diese Sprache wird von der Spracherkennung des Geräts nicht unterstützt.', 'no-speech': 'Nichts gehört – bitte nochmal.', 'network': 'Spracherkennung braucht eine Internetverbindung.' }[ev.error];
+    if (m) toast(m, 5000);
+  };
+  rec.onend = () => { stopListening(); if (final.trim() && S.session?.phase === 'ask') checkAnswer(); };
+  try { rec.start(); } catch (e) { stopListening(); toast('Spracherkennung konnte nicht starten.'); }
 }
 
 /* ---------- Vokabelliste ---------- */
@@ -428,11 +584,11 @@ async function claudeRequest(body) {
   }
 }
 /** Schickt eine Nachricht an Claude und gibt den Antworttext zurück. tools optional (z. B. Websuche). */
-async function claudeCall(content, maxTokens = 8000, tools) {
+async function claudeCall(content, maxTokens = 8000, tools, model) {
   const messages = [{ role: 'user', content }];
   let text = '';
   for (let turn = 0; turn < 4; turn++) {
-    const j = await claudeRequest({ max_tokens: maxTokens, messages, ...(tools ? { tools } : {}) });
+    const j = await claudeRequest({ max_tokens: maxTokens, messages, ...(tools ? { tools } : {}), ...(model ? { model } : {}) });
     text += j.content.filter(c => c.type === 'text').map(c => c.text).join('');
     if (j.stop_reason !== 'pause_turn') break;      // lange Websuche: weiterlaufen lassen
     messages.push({ role: 'assistant', content: j.content });
@@ -574,9 +730,55 @@ async function checkOne() {
   finally { btn.disabled = false; btn.textContent = 'Prüfen und ergänzen'; }
 }
 
+/* --- Dateiauswahl: sammeln per Auswahl oder Drag and Drop --- */
+S.importFiles = [];
+const isAccepted = f => /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type) || /\.(pdf|jpe?g|png|webp)$/i.test(f.name);
+function addFiles(list) {
+  const all = [...list], ok = all.filter(isAccepted);
+  const key = f => `${f.name}|${f.size}`;
+  const have = new Set(S.importFiles.map(x => key(x.file)));
+  let added = 0;
+  for (const f of ok) if (!have.has(key(f))) { S.importFiles.push({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : '' }); have.add(key(f)); added++; }
+  if (all.length > ok.length) toast(`${all.length - ok.length} Datei(en) übersprungen – nur PDF, JPG, PNG.`, 5000);
+  else if (added < ok.length) toast('Doppelte Dateien wurden nicht erneut hinzugefügt.');
+  renderFiles();
+}
+function removeFile(i) { const x = S.importFiles.splice(i, 1)[0]; if (x?.url) URL.revokeObjectURL(x.url); renderFiles(); }
+function clearFiles() { S.importFiles.forEach(x => x.url && URL.revokeObjectURL(x.url)); S.importFiles = []; renderFiles(); }
+const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.round(b / 1e3) + ' KB';
+function renderFiles() {
+  const n = S.importFiles.length;
+  $('#fileListWrap').classList.toggle('hidden', !n);
+  $('#fileCount').textContent = `${n} Datei${n === 1 ? '' : 'en'} ausgewählt`;
+  $('#fileList').innerHTML = S.importFiles.map((x, i) => `<li>
+    ${x.url ? `<img class="fthumb" src="${x.url}" alt="">` : '<span class="fthumb pdf">PDF</span>'}
+    <span class="fname">${esc(x.file.name)}<small>${fmtSize(x.file.size)}</small></span>
+    <button type="button" class="ghost" data-rm="${i}" aria-label="${esc(x.file.name)} entfernen">Entfernen</button></li>`).join('');
+  $('#impBtn').textContent = n ? `${n} Datei${n === 1 ? '' : 'en'} auslesen` : 'Scans auslesen';
+}
+function bindDropZone() {
+  const dz = $('#dropZone'), inp = $('#impFiles');
+  dz.onclick = () => inp.click();
+  dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
+  inp.onchange = () => { addFiles(inp.files); inp.value = ''; };
+  let depth = 0;
+  dz.addEventListener('dragenter', e => { e.preventDefault(); depth++; dz.classList.add('dragover'); });
+  dz.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; dz.classList.remove('dragover'); } });
+  dz.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  dz.addEventListener('drop', e => { e.preventDefault(); depth = 0; dz.classList.remove('dragover'); addFiles(e.dataTransfer.files); });
+  // Dateien, die neben die Fläche fallen: im Import-Tab trotzdem übernehmen, sonst nichts tun (Browser würde die Datei öffnen)
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => {
+    e.preventDefault();
+    if ($('#view-import').classList.contains('active') && !dz.contains(e.target)) addFiles(e.dataTransfer.files);
+  });
+  $('#fileList').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) removeFile(+b.dataset.rm); };
+  $('#clearFiles').onclick = clearFiles;
+}
+
 async function runImport() {
-  const files = [...$('#impFiles').files];
-  if (!files.length) return toast('Bitte zuerst Scans auswählen.');
+  const files = S.importFiles.map(x => x.file);
+  if (!files.length) return toast('Bitte zuerst Scans hinzufügen.');
   if (!S.settings.apiKey) { toast('Bitte zuerst den Claude-API-Key eintragen.'); return showView('settings'); }
   const course = $('#impCourse').value.trim() || 'Ohne Kurs';
   const logEl = $('#impLog'); logEl.innerHTML = '';
@@ -606,6 +808,7 @@ async function runImport() {
       }
     }
     line(`Ausgelesen: ${found} Vokabeln.`).className = 'ok';
+    if (!logEl.querySelector('.err')) clearFiles();   // nur bei Erfolg leeren – sonst kann man es erneut versuchen
     const fresh = S.pending.filter(p => !before.has(p.pid) && p.selected);
     if ($('#impAutoCheck').checked && fresh.length) await checkPending(fresh);
     line('Fertig. Bitte unten durchsehen und speichern.');
@@ -667,6 +870,31 @@ async function commitPending() {
 }
 
 /* ---------- Einstellungen-Formular ---------- */
+function showTest(el, state, msg) { el.className = 'test-result ' + state; el.textContent = msg; }
+async function testGithub() {
+  readSettingsForm();
+  const el = $('#ghTestResult'), btn = $('#testGh'), s = S.settings;
+  if (!s.owner || !s.repo || !s.ghToken) return showTest(el, 'err', 'Nicht verbunden: Benutzer, Repository und Token ausfüllen.');
+  showTest(el, 'busy', 'Prüfe Verbindung …'); btn.disabled = true;
+  try {
+    const r = await gh('');
+    if (!r.ok) throw new Error(await ghErr(r));
+    const repo = await r.json();
+    if (repo.default_branch && repo.default_branch !== s.branch) throw new Error(`Repo gefunden, aber Branch „${s.branch}“ passt nicht – das Repo nutzt „${repo.default_branch}“.`);
+    const { data } = await ghGetJson(s.path);
+    showTest(el, 'ok', `Verbunden mit ${repo.full_name}. ${data ? normalizeVocab(data).cards.length + ' Karten gefunden.' : `Die Datei ${s.path} wird beim ersten Speichern angelegt.`}`);
+  } catch (e) { showTest(el, 'err', 'Nicht verbunden: ' + e.message.replace(/^GitHub:\s*/, '')); }
+  finally { btn.disabled = false; }
+}
+async function testClaude() {
+  readSettingsForm();
+  const el = $('#claudeTestResult'), btn = $('#testClaude');
+  if (!S.settings.apiKey) return showTest(el, 'err', 'Kein API-Key eingetragen.');
+  showTest(el, 'busy', 'Prüfe Key …'); btn.disabled = true;
+  try { await claudeCall([{ type: 'text', text: 'Antworte nur mit: ok' }], 10); showTest(el, 'ok', 'Key funktioniert.'); }
+  catch (e) { showTest(el, 'err', e.message); }
+  finally { btn.disabled = false; }
+}
 function fillSettingsForm() {
   const f = $('#settingsForm');
   for (const [k, v] of Object.entries(S.settings)) {
@@ -695,20 +923,18 @@ function bind() {
   $$('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('#startBtn').onclick = startSession;
   $('#reloadBtn').onclick = () => loadVocab();
-  $('#learnCourse').onchange = $('#learnDir').onchange = () => {
-    S.settings.learnCourse = $('#learnCourse').value; S.settings.learnDir = $('#learnDir').value; saveSettings(); renderLearnSetup();
+  $('#learnCourse').onchange = $('#learnDir').onchange = $('#learnMode').onchange = $('#learnCount').onchange = () => {
+    Object.assign(S.settings, { learnCourse: $('#learnCourse').value, learnDir: $('#learnDir').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) });
+    saveSettings(); renderLearnSetup();
   };
   $('#quitBtn').onclick = () => endSession(true);
   $('#doneBtn').onclick = () => { $('#learnDone').classList.add('hidden'); $('#learnSetup').classList.remove('hidden'); renderLearnSetup(); };
-  $('#flipBtn').onclick = flip;
-  $('#card').onclick = e => { if (e.target.id !== 'speakBtn') flip(); };
-  $('#speakBtn').onclick = e => { e.stopPropagation(); speak(); };
-  $$('#gradeBtns button').forEach(b => b.onclick = () => grade(b.dataset.grade));
-  document.addEventListener('keydown', e => {
-    if (!S.session || e.target.matches('input,textarea,select')) return;
-    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(); }
-    else if (e.key === '1') grade('again'); else if (e.key === '2') grade('good'); else if (e.key === '3') grade('easy');
-  });
+  $('#speakBtn').onclick = speak;
+  $('#answerForm').onsubmit = checkAnswer;
+  $('#dontKnowBtn').onclick = dontKnow;
+  $('#nextBtn').onclick = nextCard;
+  $('#overrideBtn').onclick = overrideRight;
+  $('#micBtn').onclick = toggleListening;
 
   $('#search').oninput = renderList; $('#listCourse').onchange = renderList;
   $('#vocabList').onclick = e => { const li = e.target.closest('li[data-id]'); if (li) openEdit(li.dataset.id); };
@@ -717,6 +943,7 @@ function bind() {
   $('#editDialog').addEventListener('close', onEditClose);
 
   $('#impBtn').onclick = runImport;
+  bindDropZone();
   $('#pendingList').addEventListener('input', e => {
     const row = e.target.closest('.prow'); if (!row) return;
     const p = S.pending.find(x => x.pid === row.dataset.pid); if (!p) return;
@@ -741,18 +968,8 @@ function bind() {
   $('#checkOneBtn').onclick = checkOne;
 
   $('#settingsForm').onsubmit = e => { e.preventDefault(); readSettingsForm(); toast('Gespeichert'); loadVocab(); };
-  $('#testGh').onclick = async () => {
-    readSettingsForm();
-    if (!hasGh()) return toast('Benutzer, Repo und Token ausfüllen.');
-    try { const { data } = await ghGetJson(S.settings.path); toast(`Verbunden: ${data ? normalizeVocab(data).cards.length + ' Karten' : 'Datei wird beim ersten Speichern angelegt'}`); }
-    catch (e) { toast(e.message, 6000); }
-  };
-  $('#testClaude').onclick = async () => {
-    readSettingsForm();
-    if (!S.settings.apiKey) return toast('API-Key fehlt.');
-    try { await claudeCall([{ type: 'text', text: 'Antworte nur mit: ok' }], 10); toast('Claude-API funktioniert'); }
-    catch (e) { toast(e.message, 6000); }
-  };
+  $('#testGh').onclick = testGithub;
+  $('#testClaude').onclick = testClaude;
   $('#resetProgress').onclick = () => {
     if (confirm('Lernfortschritt auf diesem Gerät löschen? (Vokabeln bleiben erhalten)')) { S.progress = {}; saveProgress(); store(K.newToday, {}); renderLearnSetup(); toast('Zurückgesetzt'); }
   };
