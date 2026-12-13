@@ -1,4 +1,4 @@
-{"version":1,"updated":"2026-12-13T20:55:26.270Z",
+{"version":1,"updated":"2026-12-13T21:02:31.118Z",
 "cards":[
 {"id":"efa830a5-9d5","fa":"مطالب","faVocal":"مَطالِب","translit":"matâleb","de":"Inhalt","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2457.JPG","added":"2026-12-13"},
 {"id":"b585dcd0-ce3","fa":"مطالبات","faVocal":"مُطالِباتْ","translit":"motâlebât","de":"Forderungen","notes":"Plural: Forderungen","course":"13.12.2026 - Gen Z","source":"IMG_2457.JPG","added":"2026-12-13"},
@@ -50,5 +50,23 @@
 {"id":"0542e843-1a0","fa":"تخریب","faVocal":"تَخْرِیب","translit":"taxrib","de":"Zerstörung","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2458.JPG","added":"2026-12-13"},
 {"id":"2c9b4fe5-b2c","fa":"اموال","faVocal":"اَمْوال","translit":"amvâl","de":"Eigentum","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2458.JPG","added":"2026-12-13"},
 {"id":"f1623cdc-294","fa":"مداخله","faVocal":"مُدَاخِلِه","translit":"modâxele","de":"Intervention","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2458.JPG","added":"2026-12-13"},
-{"id":"8ca911be-090","fa":"همراه شدن","faVocal":"هَمْرَاه شُدَن","translit":"hamrâh šodan","de":"sich anschließen, mitgehen","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2458.JPG","added":"2026-12-13"}
+{"id":"8ca911be-090","fa":"همراه شدن","faVocal":"هَمْرَاه شُدَن","translit":"hamrâh šodan","de":"sich anschließen, mitgehen","notes":"","course":"13.12.2026 - Gen Z","source":"IMG_2458.JPG","added":"2026-12-13"},
+{"id":"fa674988-a3c","fa":"الک","faVocal":"اَلَک","translit":"alak","de":"Sieb (fein)","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"641acb17-f9a","fa":"الک کردن","faVocal":"اَلَک کَردَن","translit":"alak kardan","de":"(fein) sieben","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"66b54230-e77","fa":"قاشق غذاخوری","faVocal":"قَاشُقِ غَذَاخُورِی","translit":"qâšoq-e qazâxori","de":"Esslöffel","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"84a7e8e5-8df","fa":"قاشق چای‌خوری","faVocal":"قَاشُقِ چَای‌خُورِی","translit":"qâšoq-e čâyxori","de":"Teelöffel","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"13101622-41b","fa":"پرک جو دوسر","faVocal":"پَرَکِ جَوِ دُوسَر","translit":"parak-e jow-e dosar","de":"Haferflocken","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"85305282-651","fa":"گلابی","faVocal":"گُلَابِی","translit":"golâbi","de":"Birne","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"5d0f9a31-177","fa":"شام","faVocal":"شَام","translit":"šâm","de":"Abendessen","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"a3898eb7-c3e","fa":"عصرانه","faVocal":"عَصْرَانِه","translit":"asrâne","de":"Nachmittagsimbiss (Vesper)","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"a4aa9baa-f23","fa":"آفتاب‌گرفتگی","faVocal":"آفْتَاب‌گِرِفْتِگی","translit":"âftâbgereftegi","de":"Sonnenfinsternis","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"ef1184c2-592","fa":"ماه‌گرفتگی","faVocal":"مَاه‌گِرِفْتِگی","translit":"mâhgereftegi","de":"Mondfinsternis","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"b54ecb7f-e9c","fa":"جذاب","faVocal":"جَذَّاب","translit":"jazzâb","de":"anziehend, attraktiv","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"16031706-d8e","fa":"جذب کردن","faVocal":"جَذْب کَردَن","translit":"jazb kardan","de":"Interesse auf sich ziehen","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"56fe7700-949","fa":"واحه","faVocal":"وَاحِه","translit":"vâhe","de":"Oase","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"baf77d8e-3f5","fa":"کوه‌پیمایی","faVocal":"کُوه‌پِیمَایی","translit":"kuhpeymâyi","de":"Wandern (leicht)","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"b75ae86f-984","fa":"کوه‌نوردی","faVocal":"کُوه‌نَوَرْدِی","translit":"kuhnavardi","de":"Bergsteigen","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"3578faa4-76f","fa":"ارتفاع","faVocal":"اِرْتِفَاع","translit":"ertefâ'","de":"Höhe","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"03c593c8-b8d","fa":"بلندی","faVocal":"بُلَنْدِی","translit":"bolandi","de":"Höhe","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"},
+{"id":"e8a7678d-d45","fa":"شوروی","faVocal":"شُورَوِی","translit":"šoravi","de":"Sowjetunion","notes":"","course":"Ohne Kurs","source":"IMG_2459.JPG","added":"2026-12-13"}
 ]}
