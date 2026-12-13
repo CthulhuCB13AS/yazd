@@ -1,4 +1,4 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="utf-8">
@@ -19,15 +19,15 @@
 <body>
 <a class="skip" href="#main">Zum Inhalt springen</a>
 <header class="topbar">
-  <h1>Farsi</h1>
+  <h1><a href="./" id="homeLink" aria-label="Farsi – zum Startbildschirm">Farsi</a></h1>
   <span id="status" class="status" role="status" aria-live="polite"></span>
 </header>
 
 <nav class="tabs" aria-label="Bereiche">
-  <button data-view="learn" class="active" aria-current="page">Lernen</button>
-  <button data-view="list">Vokabeln</button>
-  <button data-view="import">Import</button>
-  <button data-view="settings">Einstellungen</button>
+  <button type="button" data-view="learn" class="active" aria-current="page">Lernen</button>
+  <button type="button" data-view="list">Vokabeln</button>
+  <button type="button" data-view="import">Import</button>
+  <button type="button" data-view="settings">Einstellungen</button>
 </nav>
 
 <main id="main" tabindex="-1">
@@ -65,12 +65,12 @@
           </select>
         </label>
       </div>
-      <button id="startBtn" class="primary big">Lernen starten</button>
+      <button type="button" id="startBtn" class="primary big">Lernen starten</button>
     </div>
 
     <div id="learnSession" class="hidden">
       <div class="sessionbar">
-        <button id="quitBtn" class="ghost small">Beenden</button>
+        <button type="button" id="quitBtn" class="small">Runde beenden</button>
         <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
         <span id="progressText" class="muted"></span>
       </div>
@@ -79,12 +79,12 @@
         <div class="card-meta" id="cardMeta"></div>
         <div class="card-front" id="cardFront"></div>
         <div class="card-back hidden" id="cardBack"></div>
-        <button id="speakBtn" class="speak ghost small hidden">Vorlesen</button>
+        <button type="button" id="speakBtn" class="speak ghost small hidden">Vorlesen</button>
       </div>
 
       <form id="answerForm" class="answer" autocomplete="off">
         <label for="answerInput" id="answerLabel">Deine Antwort</label>
-        <input id="answerInput" aria-describedby="cardFront" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+        <input type="text" id="answerInput" aria-describedby="cardFront" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
         <div class="answer-actions">
           <button type="button" id="dontKnowBtn" class="ghost">Weiß ich nicht</button>
           <button type="submit" id="checkBtn" class="primary">Prüfen</button>
@@ -101,7 +101,7 @@
       </div>
     </div>
 
-</section>
+  </section>
 
   <!-- VOKABELN -->
   <section id="view-list" class="view" aria-labelledby="h-list">
@@ -110,11 +110,26 @@
       <input id="search" type="search" placeholder="Suchen" aria-label="Vokabeln durchsuchen">
       <select id="listCourse" aria-label="Kurs filtern"></select>
     </div>
-    <div class="toolbar">
+    <div class="toolbar" id="listTools">
       <span id="listCount" class="muted grow" role="status"></span>
-      <button id="checkListBtn" class="small">Prüfen und ergänzen</button>
-      <button id="addBtn" class="primary small">Neue Karte</button>
+      <button type="button" id="selectModeBtn" class="small">Auswählen</button>
+      <button type="button" id="checkListBtn" class="small">Prüfen und ergänzen</button>
+      <button type="button" id="addBtn" class="primary small">Neue Karte</button>
     </div>
+    <section id="bulkBar" class="panel bulk hidden" aria-label="Ausgewählte Karten bearbeiten">
+      <div class="row-between">
+        <label class="check"><input type="checkbox" id="bulkAll"> <span id="bulkCount">0 ausgewählt</span></label>
+        <button type="button" id="bulkDone" class="ghost small">Fertig</button>
+      </div>
+      <div class="bulk-row">
+        <label class="grow">Kurs zuweisen<input type="text" id="bulkCourse" list="courseList" placeholder="Kursname"></label>
+        <button type="button" id="bulkCourseBtn" class="small">Zuweisen</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="bulkCheckBtn" class="small">Prüfen und ergänzen</button>
+        <button type="button" id="bulkDeleteBtn" class="small ghost danger">Löschen</button>
+      </div>
+    </section>
     <ul id="vocabList" class="vocab-list"></ul>
   </section>
 
@@ -123,34 +138,38 @@
     <div class="panel">
       <h2 id="h-import">Scans einlesen</h2>
       <label>Kurs oder Lektion
-        <input id="impCourse" list="courseList" placeholder="z. B. A1 – Lektion 3">
+        <input type="text" id="impCourse" list="courseList" placeholder="z. B. A1 – Lektion 3">
         <datalist id="courseList"></datalist>
       </label>
-      <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-describedby="dzHint">
-        <p class="dz-main">Scans hierher ziehen oder auswählen</p>
-        <p class="muted" id="dzHint">PDF, JPG oder PNG – beliebig viele Seiten</p>
-      </div>
+      <button type="button" id="dropZone" class="dropzone">
+        <span class="dz-main">Scans hierher ziehen oder auswählen</span>
+        <span class="muted">PDF, JPG oder PNG – beliebig viele Seiten</span>
+      </button>
       <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" multiple class="sr-only" tabindex="-1" aria-hidden="true">
       <div id="fileListWrap" class="hidden">
         <div class="row-between"><span id="fileCount"></span><button type="button" id="clearFiles" class="ghost small">Alle entfernen</button></div>
         <ul id="fileList" class="file-list"></ul>
       </div>
       <label class="check"><input id="impAutoCheck" type="checkbox" checked> Danach prüfen und ergänzen</label>
-      <button id="impBtn" class="primary big">Scans auslesen</button>
+      <button type="button" id="impBtn" class="primary big">Scans auslesen</button>
       <div id="impLog" class="log" aria-live="polite"></div>
     </div>
 
     <div id="pendingWrap" class="panel hidden">
       <div class="row-between">
         <h2>Vor dem Speichern prüfen</h2>
-        <button id="discardBtn" class="ghost small danger">Verwerfen</button>
+        <button type="button" id="discardBtn" class="ghost small danger">Verwerfen</button>
       </div>
       <div class="row-between pending-tools">
         <label class="check"><input type="checkbox" id="selAllBox"> <span id="pendingCount">Alle</span></label>
-        <button id="checkPendingBtn" class="small">Prüfen und ergänzen</button>
+        <button type="button" id="checkPendingBtn" class="small">Prüfen und ergänzen</button>
+      </div>
+      <div class="bulk-row">
+        <label class="grow">Kurs für ausgewählte<input type="text" id="pendingCourse" list="courseList" placeholder="Kursname"></label>
+        <button type="button" id="pendingCourseBtn" class="small">Zuweisen</button>
       </div>
       <div id="pendingList"></div>
-      <button id="commitBtn" class="primary big">Speichern</button>
+      <button type="button" id="commitBtn" class="primary big">Speichern</button>
     </div>
   </section>
 
@@ -161,16 +180,16 @@
       <fieldset class="panel">
         <legend>GitHub</legend>
         <div class="grid2">
-          <label>Benutzername<input name="owner" autocapitalize="off" spellcheck="false"></label>
-          <label>Repository<input name="repo" autocapitalize="off" spellcheck="false"></label>
+          <label>Benutzername<input type="text" name="owner" autocapitalize="off" spellcheck="false"></label>
+          <label>Repository<input type="text" name="repo" autocapitalize="off" spellcheck="false"></label>
         </div>
-        <label>Token<input name="ghToken" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
+        <label>Token<input name="ghToken" type="password" placeholder="github_pat_…" autocomplete="off" spellcheck="false"></label>
         <div class="test-row"><button type="button" id="testGh" class="small">Verbindung testen</button><span id="ghTestResult" class="test-result" role="status"></span></div>
         <details>
           <summary>Erweitert</summary>
           <div class="grid2">
-            <label>Branch<input name="branch" autocapitalize="off" spellcheck="false"></label>
-            <label>Datei<input name="path" autocapitalize="off" spellcheck="false"></label>
+            <label>Branch<input type="text" name="branch" autocapitalize="off" spellcheck="false"></label>
+            <label>Datei<input type="text" name="path" autocapitalize="off" spellcheck="false"></label>
           </div>
           <label class="check"><input name="syncProgress" type="checkbox"> Lernfortschritt zwischen Geräten synchronisieren</label>
         </details>
@@ -178,7 +197,7 @@
 
       <fieldset class="panel">
         <legend>Claude</legend>
-        <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…" autocapitalize="off" spellcheck="false"></label>
+        <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"></label>
         <div class="test-row"><button type="button" id="testClaude" class="small">Key testen</button><span id="claudeTestResult" class="test-result" role="status"></span></div>
         <label>Websuche beim Prüfen
           <select name="webSearch">
@@ -189,8 +208,8 @@
         </label>
         <details>
           <summary>Erweitert</summary>
-          <label>Modell zum Auslesen und Prüfen<input name="model" autocapitalize="off" spellcheck="false"></label>
-          <label>Modell zum Bewerten von Antworten<input name="judgeModel" autocapitalize="off" spellcheck="false"></label>
+          <label>Modell zum Auslesen und Prüfen<input type="text" name="model" autocapitalize="off" spellcheck="false"></label>
+          <label>Modell zum Bewerten von Antworten<input type="text" name="judgeModel" autocapitalize="off" spellcheck="false"></label>
           <label>Umschrift-Regeln<textarea name="translitScheme" rows="5"></textarea></label>
         </details>
       </fieldset>
@@ -215,19 +234,19 @@
 <dialog id="editDialog" aria-labelledby="editTitle">
   <form method="dialog" id="editForm">
     <h2 id="editTitle">Karte bearbeiten</h2>
-    <label>Persisch<input name="fa" dir="rtl" lang="fa" class="fa" required></label>
-    <label>Vokalisiert<input name="faVocal" dir="rtl" lang="fa" class="fa"></label>
-    <label>Umschrift<input name="translit"></label>
-    <label>Deutsch<input name="de" required></label>
+    <label>Persisch<input type="text" name="fa" dir="rtl" lang="fa" class="fa" required></label>
+    <label>Vokalisiert<input type="text" name="faVocal" dir="rtl" lang="fa" class="fa"></label>
+    <label>Umschrift<input type="text" name="translit"></label>
+    <label>Deutsch<input type="text" name="de" required></label>
     <label>Notizen<textarea name="notes" rows="2"></textarea></label>
-    <label>Kurs<input name="course" list="courseList"></label>
+    <label>Kurs<input type="text" name="course" list="courseList"></label>
     <p id="editNote" class="muted small" role="status"></p>
     <div class="dialog-actions">
       <button type="button" id="checkOneBtn" class="small">Prüfen und ergänzen</button>
-      <button value="delete" id="deleteBtn" class="ghost small danger" formnovalidate>Löschen</button>
+      <button type="submit" value="delete" id="deleteBtn" class="ghost small danger" formnovalidate>Löschen</button>
       <span class="spacer"></span>
-      <button value="cancel" class="ghost" formnovalidate>Abbrechen</button>
-      <button value="save" class="primary">Speichern</button>
+      <button type="submit" value="cancel" class="ghost" formnovalidate>Abbrechen</button>
+      <button type="submit" value="save" class="primary">Speichern</button>
     </div>
   </form>
 </dialog>
@@ -239,14 +258,14 @@
     <div id="checkList"></div>
     <div class="dialog-actions">
       <span class="spacer"></span>
-      <button value="cancel" class="ghost">Abbrechen</button>
-      <button value="apply" class="primary" id="checkApply">Übernehmen</button>
+      <button type="submit" value="cancel" class="ghost">Abbrechen</button>
+      <button type="submit" value="apply" class="primary" id="checkApply">Übernehmen</button>
     </div>
   </form>
 </dialog>
 
 <dialog id="imgDialog" aria-label="Scan">
-  <form method="dialog"><img id="imgFull" alt=""><div class="dialog-actions"><span class="spacer"></span><button class="primary">Schließen</button></div></form>
+  <form method="dialog"><img id="imgFull" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><div class="dialog-actions"><span class="spacer"></span><button type="submit" class="primary">Schließen</button></div></form>
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

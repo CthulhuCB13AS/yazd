@@ -18,6 +18,8 @@ const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } ca
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).slice(0, 12);
 const today = () => new Date().toISOString().slice(0, 10);
 const startOfDay = (t = Date.now()) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+/** Zahl mit passendem Singular/Plural: plural(1, 'Karte', 'Karten') → „1 Karte“ */
+const plural = (num, one, many) => `${num} ${num === 1 ? one : many}`;
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 const S = {
@@ -29,6 +31,7 @@ const S = {
   session: null,
   editId: null,
   restoreAsked: false,
+  bulk: null,        // Set der ausgewählten Karten-IDs im Auswahlmodus, sonst null
   importFiles: [],
 };
 
@@ -157,7 +160,7 @@ async function loadVocab(silent) {
     if (!remote.cards.length && cached.cards.length) {
       // Online leer, auf dem Gerät aber Vokabeln: nichts überschreiben, Wiederherstellung anbieten
       S.vocab = cached;
-      setStatus(`${cached.cards.length} Karten (nur auf diesem Gerät)`);
+      setStatus(`${plural(cached.cards.length, 'Karte', 'Karten')} (nur auf diesem Gerät)`);
       renderAll();
       if (hasGh() && !S.restoreAsked) {
         S.restoreAsked = true;
@@ -168,11 +171,11 @@ async function loadVocab(silent) {
     }
     S.vocab = remote;
     store(K.vocab, S.vocab);
-    setStatus(`${S.vocab.cards.length} Karten`);
+    setStatus(`${plural(S.vocab.cards.length, 'Karte', 'Karten')}`);
   } catch (e) {
     console.warn(e);
     S.vocab = cached;
-    setStatus(cached.cards.length ? `${cached.cards.length} Karten (offline)` : 'keine Verbindung');
+    setStatus(cached.cards.length ? `${plural(cached.cards.length, 'Karte', 'Karten')} (offline)` : 'keine Verbindung');
     if (hasGh() && !silent) toast(e.message);
   }
   if (S.settings.syncProgress && hasGh()) syncProgress(true);
@@ -184,7 +187,7 @@ async function saveVocab(mutate, message) {
   try {
     const next = await ghUpdate(S.settings.path, d => { const v = normalizeVocab(d); mutate(v); v.updated = new Date().toISOString(); return v; }, message, { version: 1, cards: [] });
     S.vocab = normalizeVocab(next); store(K.vocab, S.vocab);
-    setStatus(`${S.vocab.cards.length} Karten · gespeichert`);
+    setStatus(`${plural(S.vocab.cards.length, 'Karte', 'Karten')} · gespeichert`);
     renderAll();
   } catch (e) { setStatus('Fehler'); toast(e.message, 6000); throw e; }
 }
@@ -192,8 +195,8 @@ const courses = () => [...new Set(S.vocab.cards.map(c => c.course || 'Ohne Kurs'
 
 /* ---------- Persisch normalisieren (Duplikate) ---------- */
 const normFa = s => String(s || '')
-  .replace(/[ً-ٰٟـ]/g, '')     // Harakat, Tatweel
-  .replace(/[‌‍‏‎]/g, '')       // ZWNJ etc.
+  .replace(/[\u064B-\u065F\u0670\u0640]/g, '')   // Kurzvokalzeichen (Harakat), Tatweel
+  .replace(/\u200C|\u200D|\u200E|\u200F/g, '')  // Halbabstand (ZWNJ) und Richtungszeichen
   .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ۀة]/g, 'ه').replace(/[أإآ]/g, 'ا')
   .replace(/\s+/g, '').trim();
 
@@ -349,10 +352,10 @@ const normDe = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' 
   .replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w && !DE_STOP.has(w)).join(' ');
 const normLat = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, ' ')
   .replace(/kh/g, 'x').replace(/sh/g, 's').replace(/ch/g, 'c').replace(/zh/g, 'z').replace(/gh/g, 'q')
-  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .replace(/aa/g, 'a').replace(/ou|oo/g, 'u').replace(/ee/g, 'i').replace(/[^a-z0-9]/g, '');
-const hasArabic = s => /[؀-ۿ]/.test(s);
-const alts = (s, norm) => String(s || '').split(/[,;\/\n]|\boder\b|،/).map(norm).filter(Boolean);
+const hasArabic = s => /[\u0600-\u06FF]/.test(s);
+const alts = (s, norm) => String(s || '').split(/[,;/\n]|\boder\b|،/).map(norm).filter(Boolean);
 /** Editierdistanz; vertauschte Nachbarbuchstaben zählen als ein Fehler. */
 function lev(a, b) {
   if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
@@ -481,7 +484,7 @@ function endSession(aborted) {
   $('#learnSetup').classList.remove('hidden'); renderLearnSetup();
   if (!aborted && s) {
     const uniqWrong = [...new Map(s.wrong.map(w => [w.card.id, w.card])).values()];
-    $('#doneText').textContent = `${s.total} Karten · ${s.total - uniqWrong.length} beim ersten Mal richtig · ${uniqWrong.length} falsch`;
+    $('#doneText').textContent = `${plural(s.total, 'Karte', 'Karten')} · ${s.total - uniqWrong.length} beim ersten Mal richtig · ${uniqWrong.length} falsch`;
     $('#doneWrong').innerHTML = uniqWrong.length ? `<h3>Zum Wiederholen</h3><ul class="vocab-list">${uniqWrong.map(c =>
       `<li class="vitem"><span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span></span><span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span></li>`).join('')}</ul>` : '';
     $('#learnDone').classList.remove('hidden');
@@ -505,15 +508,48 @@ function renderList() {
     (dupIds.size ? `<option value="${DUPS}">Mehrfacheinträge (${dupIds.size})</option>` : '');
   sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
   const list = visibleCards();
-  $('#listCount').textContent = list.length === S.vocab.cards.length ? `${list.length} Karten` : `${list.length} von ${S.vocab.cards.length} Karten`;
-  $('#checkListBtn').disabled = !list.length;
+  $('#listCount').textContent = list.length === S.vocab.cards.length ? `${plural(list.length, 'Karte', 'Karten')}` : `${list.length} von ${plural(S.vocab.cards.length, 'Karte', 'Karten')}`;
+  $('#checkListBtn').disabled = $('#selectModeBtn').disabled = !list.length;
   $('#vocabList').innerHTML = (sel.value === DUPS ? list : list.slice().reverse()).map(c => {
     const p = S.progress[`${c.id}|fa-de`];
-    return `<li><button type="button" class="vitem" data-id="${esc(c.id)}">
-      <span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span><span class="muted small">${esc(c.course || '')}${p ? ' · Fach ' + p.box : ''}${c.uncertain ? ' · unsicher' : ''}${dupIds.has(c.id) ? ' · mehrfach' : ''}</span></span>
-      <span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span>
-    </button></li>`;
+    const inner = `<span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span><span class="muted small">${esc(c.course || 'Ohne Kurs')}${p ? ' · Fach ' + p.box : ''}${c.uncertain ? ' · unsicher' : ''}${dupIds.has(c.id) ? ' · mehrfach' : ''}</span></span>
+      <span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span>`;
+    return S.bulk
+      ? `<li><label class="vitem selectable"><input type="checkbox" class="bsel" data-bid="${esc(c.id)}" ${S.bulk.has(c.id) ? 'checked' : ''}>${inner}</label></li>`
+      : `<li><button type="button" class="vitem" data-id="${esc(c.id)}">${inner}</button></li>`;
   }).join('') || `<li class="empty muted">${S.vocab.cards.length ? 'Keine Treffer.' : 'Noch keine Vokabeln.'}</li>`;
+  if (S.bulk) updateBulk(list);
+}
+
+/* --- Mehrere Karten auf einmal bearbeiten --- */
+function setSelectMode(on) {
+  S.bulk = on ? new Set() : null;
+  $('#bulkBar').classList.toggle('hidden', !on);
+  $('#listTools').classList.toggle('hidden', on);
+  renderList();
+  (on ? $('#bulkAll') : $('#selectModeBtn')).focus();
+}
+function updateBulk(list = visibleCards()) {
+  // Nur Karten zählen, die es noch gibt
+  for (const id of S.bulk) if (!S.vocab.cards.some(c => c.id === id)) S.bulk.delete(id);
+  const n = S.bulk.size, shown = list.filter(c => S.bulk.has(c.id)).length, all = $('#bulkAll');
+  all.checked = list.length > 0 && shown === list.length; all.indeterminate = shown > 0 && shown < list.length;
+  $('#bulkCount').textContent = `${n} ausgewählt`;
+  for (const id of ['bulkCourseBtn', 'bulkCheckBtn', 'bulkDeleteBtn']) $('#' + id).disabled = !n;
+}
+const bulkCards = () => S.vocab.cards.filter(c => S.bulk?.has(c.id));
+async function bulkAssignCourse() {
+  const course = $('#bulkCourse').value.trim(), ids = new Set(S.bulk);
+  if (!ids.size) return;
+  if (!course) { toast('Bitte einen Kursnamen eingeben.'); return $('#bulkCourse').focus(); }
+  await saveVocab(v => { for (const c of v.cards) if (ids.has(c.id)) c.course = course; }, `Kurs „${course}“ für ${plural(ids.size, 'Karte', 'Karten')}`)
+    .then(() => toast(`${plural(ids.size, 'Karte', 'Karten')} dem Kurs „${course}“ zugewiesen.`)).catch(() => { });
+}
+async function bulkDelete() {
+  const ids = new Set(S.bulk);
+  if (!ids.size || !confirm(`${plural(ids.size, 'Karte', 'Karten')} löschen? Das lässt sich nicht rückgängig machen.`)) return;
+  await saveVocab(v => { v.cards = v.cards.filter(c => !ids.has(c.id)); }, `${plural(ids.size, 'Vokabel', 'Vokabeln')} gelöscht`)
+    .then(() => { S.bulk.clear(); renderList(); toast(`${plural(ids.size, 'Karte', 'Karten')} gelöscht.`); }).catch(() => { });
 }
 function openEdit(id) {
   const f = $('#editForm'); S.editId = id;
@@ -733,18 +769,17 @@ async function checkPending(list) {
     let fixed = 0, web = 0;
     items.forEach((p, k) => { const r = res[k]; if (!r) return; const before = p.fa; applyCheck(p, r); if (p.fa !== before) fixed++; if (r.sources.length) web++; });
     store(K.pending, S.pending); renderPending();
-    line.textContent = `Geprüft: ${items.length} Vokabeln, ${fixed} korrigiert${web ? `, ${web} im Web nachgeschlagen` : ''}.`; line.className = 'ok';
+    line.textContent = `Geprüft: ${plural(items.length, 'Vokabel', 'Vokabeln')}, ${fixed} korrigiert${web ? `, ${web} im Web nachgeschlagen` : ''}.`; line.className = 'ok';
   } catch (e) { if (e.message === 'no key') line.remove(); else { line.textContent = `Fehler – ${e.message}`; line.className = 'err'; } }
   finally { btn.disabled = false; }
 }
 const sourcesHtml = s => s?.length ? `<span class="tag web">nachgeschlagen</span><span class="sources">${s.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(x.url))}</a>`).join('')}</span>` : '';
 
 let checkProposals = [];
-async function checkSaved() {
-  const cards = visibleCards();
+async function checkSaved(cards = visibleCards(), btn = $('#checkListBtn')) {
   if (!cards.length) return;
-  if (cards.length > 60 && !confirm(`${cards.length} Karten prüfen? Das dauert etwas und kostet API-Guthaben.`)) return;
-  const btn = $('#checkListBtn'), label = btn.textContent; btn.disabled = true;
+  if (cards.length > 60 && !confirm(`${plural(cards.length, 'Karte', 'Karten')} prüfen? Das dauert etwas und kostet API-Guthaben.`)) return;
+  const label = btn.textContent; btn.disabled = true;
   try {
     const res = await checkEntries(cards, t => btn.textContent = t.replace(/ …$/, '…'));
     const changed = (c, r) => r && ((r.fa && r.fa !== c.fa) || (r.de && r.de !== c.de) || (r.faVocal && r.faVocal !== (c.faVocal || '')) || (r.translit && r.translit !== (c.translit || '')));
@@ -754,7 +789,7 @@ async function checkSaved() {
       const cls = fa ? ' class="fa"' : '';
       return a === b || !b ? `<span${cls}>${esc(a)}</span>` : `${a ? `<del${cls}>${esc(a)}</del> ` : ''}<ins${cls}>${esc(b)}</ins>`;
     };
-    $('#checkSummary').textContent = `${checkProposals.length} von ${cards.length} Karten. Abgewählte bleiben unverändert.`;
+    $('#checkSummary').textContent = `${checkProposals.length} von ${plural(cards.length, 'Karte', 'Karten')}. Abgewählte bleiben unverändert.`;
     $('#checkList').innerHTML = checkProposals.map(({ c, r }, k) => `
       <div class="prow diff">
         <input type="checkbox" class="sel" data-k="${k}" checked aria-label="Änderung an ${esc(c.de)} übernehmen">
@@ -780,7 +815,7 @@ async function applyChecked() {
       if (r.faVocal) card.faVocal = r.faVocal; if (r.translit) card.translit = r.translit;
       delete card.uncertain;
     }
-  }, `Geprüft und ergänzt: ${chosen.length} Karten`).catch(() => { });
+  }, `Geprüft und ergänzt: ${plural(chosen.length, 'Karte', 'Karten')}`).catch(() => { });
 }
 async function checkOne() {
   const f = $('#editForm'), note = $('#editNote');
@@ -807,7 +842,7 @@ function addFiles(list) {
   const have = new Set(S.importFiles.map(x => key(x.file)));
   let added = 0;
   for (const f of ok) if (!have.has(key(f))) { S.importFiles.push({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : '' }); have.add(key(f)); added++; }
-  if (all.length > ok.length) toast(`${all.length - ok.length} Datei(en) übersprungen – nur PDF, JPG, PNG.`, 5000);
+  if (all.length > ok.length) toast(`${plural(all.length - ok.length, 'Datei', 'Dateien')} übersprungen – nur PDF, JPG, PNG.`, 5000);
   else if (added < ok.length) toast('Doppelte Dateien wurden ignoriert.');
   renderFiles();
 }
@@ -827,7 +862,6 @@ function renderFiles() {
 function bindDropZone() {
   const dz = $('#dropZone'), inp = $('#impFiles');
   dz.onclick = () => inp.click();
-  dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
   inp.onchange = () => { addFiles(inp.files); inp.value = ''; };
   let depth = 0;
   const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -870,23 +904,23 @@ async function runImport() {
             { type: 'text', text: PROMPT },
           ]);
           const entries = parseEntries(text);
-          const key = `${course}|${pg.label}`;
-          S.pageImages[key] = pg.dataUrl;
-          addPending(entries, course, pg.label);
+          const img = uid();
+          S.pageImages[img] = pg.dataUrl;
+          addPending(entries, course, pg.label, img);
           found += entries.length;
-          l.textContent = `${pg.label}: ${entries.length} Vokabeln`;
+          l.textContent = `${pg.label}: ${plural(entries.length, 'Vokabel', 'Vokabeln')}`;
         } catch (e) { l.textContent = `${pg.label}: Fehler – ${e.message}`; l.className = 'err'; failed = true; }
       }
     }
     if (!failed) clearFiles();   // bei Fehlern bleibt die Liste für einen neuen Versuch stehen
     const fresh = S.pending.filter(p => !before.has(p.pid) && p.selected);
     if ($('#impAutoCheck').checked && fresh.length) await checkPending(fresh);
-    line(`${found} Vokabeln ausgelesen${failed ? ' – nicht alle Seiten konnten gelesen werden' : ''}. Bitte unten durchsehen.`).className = failed ? 'err' : 'ok';
+    line(`${plural(found, 'Vokabel', 'Vokabeln')} ausgelesen${failed ? ' – nicht alle Seiten konnten gelesen werden' : ''}. Bitte unten durchsehen.`).className = failed ? 'err' : 'ok';
     if (found) $('#pendingWrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   } finally { btn.disabled = false; }
 }
-function addPending(entries, course, source) {
-  for (const e of entries) S.pending.push({ pid: uid(), ...e, course, source, selected: true });
+function addPending(entries, course, source, img) {
+  for (const e of entries) S.pending.push({ pid: uid(), ...e, course, source, img, selected: true });
   store(K.pending, S.pending);
   renderPending();
 }
@@ -904,6 +938,14 @@ function refreshDups() {
   }
   store(K.pending, S.pending);
 }
+function assignPendingCourse() {
+  const course = $('#pendingCourse').value.trim(), chosen = S.pending.filter(p => p.selected);
+  if (!chosen.length) return;
+  if (!course) { toast('Bitte einen Kursnamen eingeben.'); return $('#pendingCourse').focus(); }
+  chosen.forEach(p => p.course = course);
+  store(K.pending, S.pending); renderPending();
+  toast(`${plural(chosen.length, 'Vokabel', 'Vokabeln')} dem Kurs „${course}“ zugewiesen.`);
+}
 function updatePendingCounts() {
   const sel = S.pending.filter(p => p.selected).length, n = S.pending.length;
   const box = $('#selAllBox');
@@ -911,7 +953,7 @@ function updatePendingCounts() {
   $('#pendingCount').textContent = `${sel} von ${n} ausgewählt`;
   $('#commitBtn').textContent = sel ? `${sel} Vokabel${sel === 1 ? '' : 'n'} speichern` : 'Nichts ausgewählt';
   $('#commitBtn').disabled = !sel;
-  $('#checkPendingBtn').disabled = !sel;
+  $('#checkPendingBtn').disabled = $('#pendingCourseBtn').disabled = !sel;
 }
 function renderPending() {
   const wrap = $('#pendingWrap');
@@ -919,12 +961,12 @@ function renderPending() {
   if (!S.pending.length) return;
   refreshDups();
   const groups = new Map();
-  for (const p of S.pending) { const k = `${p.course}|${p.source}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  for (const p of S.pending) { const k = p.img || p.source; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
   $('#pendingList').innerHTML = [...groups].map(([key, items]) => `
     <div class="pgroup">
       <div class="pgroup-head">
         ${S.pageImages[key] ? `<button type="button" class="thumb-btn" data-img="${esc(key)}" aria-label="Scan ${esc(items[0].source)} vergrößern"><img src="${S.pageImages[key]}" alt=""></button>` : ''}
-        <span>${esc(items[0].source)} · ${esc(items[0].course)}</span>
+        <span>${esc(items[0].source)} · ${esc([...new Set(items.map(p => p.course))].join(', '))}</span>
       </div>
       ${items.map(p => `
       <div class="prow ${p.selected ? '' : 'off'} ${p.uncertain && !p.checked ? 'warn' : ''}" data-pid="${p.pid}">
@@ -959,11 +1001,11 @@ async function commitPending() {
         source: p.source, added: today(), ...(p.uncertain && !p.checked ? { uncertain: true } : {}),
         });
       }
-    }, `+${chosen.length} Vokabeln (${coursesTxt})`);
+    }, `+${plural(chosen.length, 'Vokabel', 'Vokabeln')} (${coursesTxt})`);
     const ids = new Set(chosen.map(c => c.pid));
     S.pending = S.pending.filter(p => !ids.has(p.pid)); store(K.pending, S.pending);
     renderPending();
-    toast(`${chosen.length - skipped} Vokabeln gespeichert${skipped ? `, ${skipped} gab es schon` : ''}. Auf dem Handy in etwa einer Minute verfügbar.`, 5000);
+    toast(`${plural(chosen.length - skipped, 'Vokabel', 'Vokabeln')} gespeichert${skipped ? `, ${skipped} gab es schon` : ''}. Auf dem Handy in etwa einer Minute verfügbar.`, 5000);
   } catch { } finally { updatePendingCounts(); }
 }
 
@@ -1030,6 +1072,8 @@ function bind() {
     saveSettings(); renderLearnSetup();
   };
   $('#quitBtn').onclick = () => endSession(true);
+  // Klick auf „Farsi“: laufende Runde beenden (Antworten sind schon gespeichert) und zum Startbildschirm
+  $('#homeLink').onclick = e => { e.preventDefault(); if (S.session) endSession(true); $('#learnDone').classList.add('hidden'); showView('learn'); };
   $('#speakBtn').onclick = speak;
   $('#answerForm').onsubmit = checkAnswer;
   $('#dontKnowBtn').onclick = dontKnow;
@@ -1042,7 +1086,19 @@ function bind() {
   $('#editDialog').addEventListener('close', onEditClose);
   $('#editForm').addEventListener('submit', onEditSubmit);
   $('#checkOneBtn').onclick = checkOne;
-  $('#checkListBtn').onclick = checkSaved;
+  $('#checkListBtn').onclick = () => checkSaved();
+  $('#selectModeBtn').onclick = () => setSelectMode(true);
+  $('#bulkDone').onclick = () => setSelectMode(false);
+  $('#vocabList').addEventListener('change', e => {
+    if (!e.target.classList.contains('bsel')) return;
+    e.target.checked ? S.bulk.add(e.target.dataset.bid) : S.bulk.delete(e.target.dataset.bid);
+    updateBulk();
+  });
+  $('#bulkAll').onchange = e => { for (const c of visibleCards()) e.target.checked ? S.bulk.add(c.id) : S.bulk.delete(c.id); renderList(); };
+  $('#bulkCourseBtn').onclick = bulkAssignCourse;
+  $('#bulkCourse').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); bulkAssignCourse(); } };
+  $('#bulkCheckBtn').onclick = () => checkSaved(bulkCards(), $('#bulkCheckBtn'));
+  $('#bulkDeleteBtn').onclick = bulkDelete;
   $('#checkDialog').addEventListener('close', applyChecked);
 
   $('#impBtn').onclick = runImport;
@@ -1056,12 +1112,14 @@ function bind() {
   });
   $('#pendingList').addEventListener('click', e => {
     const b = e.target.closest('[data-img]');
-    if (b) { $('#imgFull').src = S.pageImages[b.dataset.img]; $('#imgFull').alt = 'Scan ' + b.dataset.img.split('|')[1]; $('#imgDialog').showModal(); }
+    if (b) { $('#imgFull').src = S.pageImages[b.dataset.img]; $('#imgFull').alt = b.getAttribute('aria-label').replace(/ vergrößern$/, ''); $('#imgDialog').showModal(); }
   });
   $('#selAllBox').onchange = e => { S.pending.forEach(p => p.selected = e.target.checked); store(K.pending, S.pending); renderPending(); };
   $('#discardBtn').onclick = () => { if (confirm('Alle noch nicht gespeicherten Vokabeln verwerfen?')) { S.pending = []; store(K.pending, S.pending); renderPending(); $('#impLog').innerHTML = ''; } };
   $('#commitBtn').onclick = commitPending;
   $('#checkPendingBtn').onclick = () => checkPending();
+  $('#pendingCourseBtn').onclick = assignPendingCourse;
+  $('#pendingCourse').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); assignPendingCourse(); } };
 
   const form = $('#settingsForm');
   form.onsubmit = e => e.preventDefault();

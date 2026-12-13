@@ -40,6 +40,10 @@ Deine Vokabeln bleiben dabei erhalten:
 - In *Vokabeln* gibt es den Filter „Mehrfacheinträge“ zum Aufräumen.
 - Beim Lernen wird jedes Wort nur einmal abgefragt.
 
+**Mehrere Karten auf einmal bearbeiten**
+- *Import:* Vor dem Speichern lässt sich für alle ausgewählten Einträge ein Kurs zuweisen („Kurs für ausgewählte“).
+- *Vokabeln:* „Auswählen“ → Karten anhaken (oder oben alle angezeigten auf einmal) → Kurs zuweisen, prüfen und ergänzen oder löschen. Tipp: erst nach Kurs „Ohne Kurs“ filtern, dann alle auswählen.
+
 **Prüfen und ergänzen** gibt es auch für gespeicherte Karten (*Vokabeln*) und für einzelne Karten im Bearbeiten-Dialog.
 Websuche (*Einstellungen → Claude*):
 - **Nur bei unsicheren Einträgen** (Standard)
@@ -54,6 +58,7 @@ Websuche (*Einstellungen → Claude*):
   - Persisch darf in Schrift oder Umschrift eingegeben werden.
   - Passt die Antwort nicht wörtlich, bewertet Claude sie inhaltlich (mit API-Key).
   - „Doch richtig“ korrigiert eine Fehlbewertung.
+- Aufhören jederzeit mit „Runde beenden“ oder einem Klick auf „Farsi“ oben links. Bereits beantwortete Karten sind gespeichert.
 - Falsche Karten kommen in der Runde bis zu zweimal wieder. Richtige steigen im Wiederholungsplan auf (1, 2, 4, 8 … Tage).
 
 ## Kosten
