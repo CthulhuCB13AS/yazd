@@ -1,83 +1,69 @@
-# Persisch-Karten
+# Farsi
 
-Handschriftliche Vokabelnotizen (PDF/JPG/PNG) → Karteikarten. Läuft komplett im Browser über GitHub Pages:
+Handschriftliche Vokabelnotizen (PDF/JPG/PNG) → Karteikarten. Läuft im Browser über GitHub Pages.
 
-- **Am Laptop:** Scans hochladen. Claude liest die Handschrift, prüft die Rechtschreibung und ergänzt Vokalisierung und Umschrift. Du siehst alles durch und speicherst ins Repo (`data/vocab.json`).
-- **Am Handy:** Seite öffnen, zum Home-Bildschirm hinzufügen, lernen. Funktioniert auch offline.
+- **Laptop:** Scans einlesen. Claude liest die Handschrift, prüft die Rechtschreibung und ergänzt Vokalisierung und Umschrift. Du siehst alles durch und speicherst. Die Vokabeln liegen in deinem Repo in `data/vocab.json`.
+- **Handy:** Seite öffnen, zum Home-Bildschirm hinzufügen, lernen. Funktioniert auch offline. Der Bereich *Import* erscheint nur am Desktop.
 
-## Einrichtung (einmalig, ca. 10 Minuten)
+## Einrichtung (einmalig)
 
-### 1. Repository anlegen
-1. Auf github.com ein neues Repository anlegen, z. B. `persisch-karten`, **Public**.
-   (GitHub Pages für private Repos braucht GitHub Pro. Die Vokabeln sind dann öffentlich sichtbar, Token und API-Key aber nie.)
-2. Alle Dateien aus diesem Ordner hochladen („Add file → Upload files“), inkl. `data/vocab.json` und `.nojekyll`.
+1. **Repository:** Auf github.com ein **öffentliches** Repository anlegen (Name egal, z. B. `farsi`). Alle Dateien aus der ZIP hochladen („Add file → Upload files“), auch `.nojekyll`.
+2. **GitHub Pages:** Repo → Settings → Pages → „Deploy from a branch“, Branch `main`, Ordner `/ (root)`. Nach 1–2 Minuten läuft die App unter `https://DEIN-NAME.github.io/REPO-NAME/`.
+3. **GitHub-Token:** github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token.
+   Repository access: **Only select repositories** → dein Repo. Permissions → Repositories → **Contents: Read and write**.
+4. **Claude-API-Key:** platform.claude.com → Einstellungen → API-Schlüssel → „Schlüssel erstellen“ → „Woanders“. Etwas Guthaben aufladen.
+5. **App am Laptop:** *Einstellungen* → Token und API-Key eintragen (wird automatisch gespeichert) → „Verbindung testen“ und „Key testen“.
+6. **Handy:** App öffnen → Teilen → „Zum Home-Bildschirm“. Optional den API-Key eintragen, dann werden Antworten auch inhaltlich bewertet.
 
-### 2. GitHub Pages einschalten
-Repo → **Settings → Pages** → Source: „Deploy from a branch“, Branch `main`, Ordner `/ (root)` → Save.
-Nach 1–2 Minuten läuft die App unter `https://DEIN-NAME.github.io/persisch-karten/`.
+## Neue Version des Tools einspielen
 
-### 3. GitHub-Token erstellen (damit die App speichern darf)
-github.com → Profilbild → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**
-- Repository access: **Only select repositories** → `persisch-karten`
-- Permissions → Repository permissions → **Contents: Read and write**
-- Ablaufdatum nach Wunsch, z. B. 1 Jahr
-
-### 4. Claude-API-Key erstellen (zum Auslesen und Prüfen)
-platform.claude.com (Claude Console) → Settings → API keys (platform.claude.com/settings/keys) → „Create key“, Linked account: du selbst. Key sofort kopieren. Unter „Billing“ ein kleines Guthaben aufladen.
-Die Kosten liegen typischerweise im Cent-Bereich pro Scan-Seite (aktuelle Preise: anthropic.com/pricing).
-Die Websuche für die Rechtschreibprüfung ist standardmäßig erlaubt. Prüfen lässt sich das in der Konsole unter Einstellungen → Funktionen („Websuche zulassen“).
-
-### 5. App einrichten
-- **Laptop:** App öffnen → *Einstellungen* → Benutzer und Repo sind meist schon ausgefüllt → Token und API-Key eintragen → *Speichern*. Mit „Verbindung testen“ und „Key testen“ prüfen.
-- **Handy:** App öffnen → Teilen-Menü → **„Zum Home-Bildschirm“**. Zum Lernen musst du nichts eintragen.
-  Optional: Token eintragen und „Lernfortschritt synchronisieren“ anhaken, wenn du auf mehreren Geräten lernst.
-  Optional: Claude-API-Key eintragen, damit Antworten auch inhaltlich geprüft werden (sonst nur wörtlich mit Tippfehler-Toleranz).
+Deine Vokabeln bleiben dabei erhalten:
+- Die ZIP enthält **keinen** Ordner `data`. Beim Hochladen werden nur die App-Dateien ersetzt, `data/vocab.json` bleibt unangetastet.
+- Den Ordner `data` im Repo nie löschen.
+- Zusätzliche Absicherung: Jedes Gerät hält eine Kopie der Vokabeln. Fehlt die Datei auf GitHub einmal, bietet die App am Laptop an, sie wiederherzustellen.
+- Unter *Einstellungen → Daten* kannst du jederzeit eine Sicherung herunterladen.
 
 ## Benutzung
 
 **Import (Laptop)**
-1. *Import* → Kurs/Lektion eintragen → Scans **in die Fläche ziehen** (Drag and Drop) oder über „Dateien auswählen“ hinzufügen.
-   Du kannst beliebig oft nachlegen: einzelne Fotos, mehrere PDFs, mehrseitige PDFs. Alles landet in einer Liste; einzelne Dateien lassen sich wieder entfernen, doppelte werden ignoriert.
-   Später weitere Seiten zum selben Kurs? Einfach denselben Kursnamen wählen (wird vorgeschlagen).
-2. „Scans auslesen“. Ist „automatisch prüfen und ergänzen“ angehakt, korrigiert Claude danach direkt die Rechtschreibung und ergänzt die vokalisierte Form und die Umschrift.
-3. Liste durchsehen und Felder bei Bedarf korrigieren. Markierungen: **unsicher** = schwer lesbar oder ergänzt, **korrigiert** = Schreibung geändert (die alte Form steht daneben), **doppelt** = gibt es schon (abgewählt). Ein Klick auf das Vorschaubild zeigt den Scan.
-4. „… zu GitHub speichern“. Nach ca. 1 Minute ist alles auf dem Handy da (dort ggf. „Vokabeln neu laden“).
+1. Kurs oder Lektion eintragen, Scans in die Fläche ziehen oder auswählen. Beliebig viele Dateien und Seiten, auch nachträglich.
+2. „Scans auslesen“. Danach prüft und ergänzt Claude automatisch (abschaltbar).
+3. Liste durchsehen, bei Bedarf korrigieren, speichern. Markierungen:
+   - **unsicher:** schwer lesbar oder von Claude ergänzt
+   - **korrigiert:** Schreibung geändert, die alte Form steht daneben
+   - **nachgeschlagen:** im Web geprüft, mit Link zur Quelle
+   - **schon vorhanden / mehrfach im Import:** Mehrfacheintrag, automatisch abgewählt
 
-Bereits ausgelesene, noch nicht gespeicherte Vokabeln bleiben auch nach einem Neuladen der Seite erhalten.
+**Mehrfacheinträge** werden überall erkannt: gleiche persische Schreibung (auch mit/ohne Vokalzeichen, ك/ک, ي/ی) oder gleiche Umschrift mit gleicher Bedeutung.
+- Beim Import werden sie abgewählt.
+- Beim manuellen Anlegen fragt die App nach.
+- In *Vokabeln* gibt es den Filter „Mehrfacheinträge“ zum Aufräumen.
+- Beim Lernen wird jedes Wort nur einmal abgefragt.
 
-**Prüfen und ergänzen für vorhandene Karten**
-- *Vokabeln* → Kurs oder Suche filtern → „Angezeigte prüfen und ergänzen“. Du bekommst eine Vorher/Nachher-Liste und übernimmst nur, was du willst.
-- Einzelne Karte: antippen → „Prüfen und ergänzen“ → „Speichern“.
-- Die Umschrift-Regeln (z. B. â, x, š, Ezâfe) lassen sich unter *Einstellungen* anpassen.
+**Prüfen und ergänzen** gibt es auch für gespeicherte Karten (*Vokabeln*) und für einzelne Karten im Bearbeiten-Dialog.
+Websuche (*Einstellungen → Claude*):
+- **Nur bei unsicheren Einträgen** (Standard)
+- **Bei allen** Einträgen
+- **Aus**
 
-**Lernen (Handy)**
-- Kurs wählen: **„Zufällig aus allen Kursen“**, „Alle Kurse“ oder ein einzelner Kurs. Bei Kursen kannst du zwischen Wiederholungsplan und zufälliger Reihenfolge wählen.
-- Richtung (Persisch → Deutsch, Deutsch → Persisch oder beide) und Karten pro Runde einstellen.
-- Antwort eintippen und mit **Enter** oder **Prüfen** abschicken. Mit Enter geht es auch zur nächsten Karte.
-  - Persisch → Deutsch: deutsche Bedeutung eintippen. Artikel, Groß-/Kleinschreibung, ä/ae und kleine Tippfehler werden ignoriert. Bei mehreren Bedeutungen („Haus, Zuhause“) reicht eine.
-  - Deutsch → Persisch: in persischer Schrift **oder** Umschrift („ketab“, „ketâb“, „khane“, „xâne“ – alles richtig).
-  - Passt die Antwort nicht wörtlich, prüft Claude sie inhaltlich, z. B. „ich gehe“ statt „gehen“ oder ein Synonym. Dafür muss der API-Key auch auf dem Handy eingetragen sein. Ohne Key wird nur wörtlich verglichen (mit Tippfehler-Toleranz).
-  - Wird eine richtige Antwort trotzdem als falsch gewertet, kannst du sie mit „Doch richtig“ korrigieren.
-- **Sprechen:** Statt zu tippen kannst du die Antwort einsprechen (Spracherkennung des Browsers). Deutsch funktioniert in Chrome und Safari zuverlässig. Persisch hängt vom Gerät ab, siehe unten.
-- Falsch beantwortete Karten kommen in derselben Runde bis zu zweimal wieder. Am Ende siehst du eine Liste zum Wiederholen.
-- Wiederholungsplan nach dem Karteikasten-Prinzip: Richtig beantwortete Karten kommen nach 1, 2, 4, 8, 16 … Tagen wieder.
+**Lernen**
+- Oben mit dem Schieberegler wählen: **Persisch → Deutsch** oder **Deutsch → Persisch**. Das wirkt auch mitten in einer Runde.
+- Kurs („Zufällig aus allen Kursen“ oder ein Kurs), Reihenfolge und Anzahl wählen.
+- Antwort eintippen, mit Enter prüfen, Enter → nächste Karte.
+  - Artikel, Groß-/Kleinschreibung, ä/ae und kleine Tippfehler zählen nicht.
+  - Persisch darf in Schrift oder Umschrift eingegeben werden.
+  - Passt die Antwort nicht wörtlich, bewertet Claude sie inhaltlich (mit API-Key).
+  - „Doch richtig“ korrigiert eine Fehlbewertung.
+- Falsche Karten kommen in der Runde bis zu zweimal wieder. Richtige steigen im Wiederholungsplan auf (1, 2, 4, 8 … Tage).
 
-**Spracheingabe – was geht wo**
-- **Android (Chrome):** Der Knopf „Sprechen“ funktioniert für Deutsch. Für Persisch muss die Google-Spracherkennung Persisch unterstützen; falls nicht, kommt eine Meldung.
-- **iPhone (Safari):** Der Knopf nutzt die Diktierfunktion von iOS. Deutsch geht. Persisch nur, wenn iOS Diktat für Persisch anbietet. Als App vom Home-Bildschirm kann die Spracherkennung eingeschränkt sein; dann im normalen Safari öffnen.
-- Alternativ geht immer das **Mikrofon der Handy-Tastatur**: ins Antwortfeld tippen, auf der Tastatur das Mikrofon antippen und sprechen.
-
-## Dateien
-| Datei | Inhalt |
-|---|---|
-| `index.html`, `app.js`, `style.css` | die App |
-| `data/vocab.json` | deine Vokabeln, eine Karte pro Zeile |
-| `data/progress.json` | Lernfortschritt (nur bei aktivierter Synchronisierung) |
-| `sw.js`, `manifest.webmanifest`, `icon-*.png` | Offline-Fähigkeit und Home-Bildschirm |
-
-Kartenformat: `{"id", "fa", "faVocal", "translit", "de", "notes", "course", "source", "added"}`.
-Die Datei kann auch direkt auf GitHub bearbeitet werden.
+## Kosten
+- **GitHub:** kostenlos.
+- **Claude:**
+  - Auslesen und Prüfen: etwa 4–5 Cent pro Scan-Seite.
+  - Bewerten einer Antwort: unter 0,01 Cent.
+  - Den Verbrauch siehst du in der Claude Console.
 
 ## Datenschutz
-- Token und API-Key liegen nur im lokalen Speicher des jeweiligen Browsers. Sie werden nie ins Repo geschrieben.
-- Scans gehen zur Auswertung an die Claude-API von Anthropic und werden nicht im Repo gespeichert.
+- Token und API-Key bleiben im Browser des jeweiligen Geräts und werden nie ins Repo geschrieben.
+- Scans gehen zur Auswertung an die Claude-API und werden nicht gespeichert.
+- Die Vokabeln im öffentlichen Repo sind für alle sichtbar.

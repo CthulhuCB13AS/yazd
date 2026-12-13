@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Persisch-Karten</title>
-<meta name="theme-color" content="#121417">
+<title>Farsi</title>
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#111317">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="apple-mobile-web-app-title" content="Persisch">
+<meta name="apple-mobile-web-app-title" content="Farsi">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -16,51 +17,64 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<a class="skip" href="#main">Zum Inhalt springen</a>
 <header class="topbar">
-  <h1>Persisch-Karten</h1>
+  <h1>Farsi</h1>
   <span id="status" class="status" role="status" aria-live="polite"></span>
 </header>
 
-<main>
+<nav class="tabs" aria-label="Bereiche">
+  <button data-view="learn" class="active" aria-current="page">Lernen</button>
+  <button data-view="list">Vokabeln</button>
+  <button data-view="import">Import</button>
+  <button data-view="settings">Einstellungen</button>
+</nav>
+
+<main id="main" tabindex="-1">
   <!-- LERNEN -->
-  <section id="view-learn" class="view active">
+  <section id="view-learn" class="view active" aria-labelledby="h-learn">
+    <h2 id="h-learn" class="sr-only">Lernen</h2>
+
+    <fieldset class="dir-switch" id="dirSwitch">
+      <legend class="sr-only">Abfragerichtung</legend>
+      <input type="radio" name="learnDir" id="dirFaDe" value="fa-de" class="sr-only"><label for="dirFaDe">Persisch → Deutsch</label>
+      <input type="radio" name="learnDir" id="dirDeFa" value="de-fa" class="sr-only"><label for="dirDeFa">Deutsch → Persisch</label>
+      <span class="dir-thumb" aria-hidden="true"></span>
+    </fieldset>
+
+    <div id="learnDone" class="panel hidden">
+      <h2 id="doneTitle" tabindex="-1">Runde beendet</h2>
+      <p id="doneText"></p>
+      <div id="doneWrong"></div>
+    </div>
+
     <div id="learnSetup" class="panel">
       <div class="stats" id="learnStats"></div>
-      <label>Kurs
-        <select id="learnCourse"></select>
-      </label>
-      <label id="learnModeWrap">Reihenfolge
-        <select id="learnMode">
-          <option value="due">Wiederholungsplan (fällige und neue Karten)</option>
-          <option value="all">Zufällig</option>
-        </select>
-      </label>
-      <label>Richtung
-        <select id="learnDir">
-          <option value="fa-de">Persisch → Deutsch</option>
-          <option value="de-fa">Deutsch → Persisch</option>
-          <option value="mix">Beide Richtungen</option>
-        </select>
-      </label>
-      <label>Karten pro Runde
-        <select id="learnCount">
-          <option value="10">10</option>
-          <option value="20">20</option>
-          <option value="30">30</option>
-          <option value="50">50</option>
-          <option value="0">alle</option>
-        </select>
-      </label>
+      <div class="grid2">
+        <label>Kurs <select id="learnCourse"></select></label>
+        <label id="learnModeWrap">Reihenfolge
+          <select id="learnMode">
+            <option value="due">Wiederholungsplan</option>
+            <option value="all">Zufällig</option>
+          </select>
+        </label>
+        <label>Karten pro Runde
+          <select id="learnCount">
+            <option value="10">10</option><option value="20">20</option><option value="30">30</option>
+            <option value="50">50</option><option value="0">alle</option>
+          </select>
+        </label>
+      </div>
       <button id="startBtn" class="primary big">Lernen starten</button>
-      <button id="reloadBtn" class="ghost big">Vokabeln neu laden</button>
     </div>
 
     <div id="learnSession" class="hidden">
       <div class="sessionbar">
         <button id="quitBtn" class="ghost small">Beenden</button>
         <div class="progress" aria-hidden="true"><div id="progressFill"></div></div>
-        <span id="progressText"></span>
+        <span id="progressText" class="muted"></span>
       </div>
+
       <div id="card" class="card">
         <div class="card-meta" id="cardMeta"></div>
         <div class="card-front" id="cardFront"></div>
@@ -70,148 +84,147 @@
 
       <form id="answerForm" class="answer" autocomplete="off">
         <label for="answerInput" id="answerLabel">Deine Antwort</label>
-        <div class="answer-row">
-          <input id="answerInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
-          <button type="button" id="micBtn" class="hidden" aria-pressed="false">Sprechen</button>
-        </div>
+        <input id="answerInput" aria-describedby="cardFront" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
         <div class="answer-actions">
           <button type="button" id="dontKnowBtn" class="ghost">Weiß ich nicht</button>
           <button type="submit" id="checkBtn" class="primary">Prüfen</button>
         </div>
       </form>
 
-      <div id="result" class="result hidden" role="status" aria-live="assertive">
+      <div id="result" class="result hidden" aria-live="assertive">
         <p id="verdict" class="verdict"></p>
         <p id="feedback" class="feedback"></p>
         <div class="answer-actions">
-          <button type="button" id="overrideBtn" class="ghost small hidden">Doch richtig</button>
+          <button type="button" id="overrideBtn" class="ghost hidden">Doch richtig</button>
           <button type="button" id="nextBtn" class="primary">Weiter</button>
         </div>
       </div>
     </div>
 
-    <div id="learnDone" class="panel hidden">
-      <h2>Runde beendet</h2>
-      <p id="doneText"></p>
-      <div id="doneWrong"></div>
-      <button id="doneBtn" class="primary big">Zurück</button>
-    </div>
-  </section>
+</section>
 
   <!-- VOKABELN -->
-  <section id="view-list" class="view">
+  <section id="view-list" class="view" aria-labelledby="h-list">
+    <h2 id="h-list" class="sr-only">Vokabeln</h2>
     <div class="toolbar">
-      <input id="search" type="search" placeholder="Suchen (Persisch, Umschrift, Deutsch)…">
-      <select id="listCourse"></select>
+      <input id="search" type="search" placeholder="Suchen" aria-label="Vokabeln durchsuchen">
+      <select id="listCourse" aria-label="Kurs filtern"></select>
     </div>
     <div class="toolbar">
-      <button id="addBtn" class="primary small">+ Neue Karte</button>
-      <button id="checkListBtn" class="small">Angezeigte prüfen und ergänzen</button>
-      <button id="downloadBtn" class="ghost small">JSON herunterladen</button>
-      <span id="listCount" class="muted"></span>
+      <span id="listCount" class="muted grow" role="status"></span>
+      <button id="checkListBtn" class="small">Prüfen und ergänzen</button>
+      <button id="addBtn" class="primary small">Neue Karte</button>
     </div>
     <ul id="vocabList" class="vocab-list"></ul>
   </section>
 
   <!-- IMPORT -->
-  <section id="view-import" class="view">
+  <section id="view-import" class="view" aria-labelledby="h-import">
     <div class="panel">
-      <h2>Scans einlesen</h2>
-      <p class="muted">Sammle beliebig viele Seiten für einen Kurs: einzelne Fotos, mehrere PDFs oder mehrseitige PDFs. Jede Seite wird von Claude gelesen. Danach prüfst du die Vokabeln, bevor sie gespeichert werden.</p>
-      <label>Kurs / Lektion
-        <input id="impCourse" list="courseList" placeholder="z. B. Persisch A1 – VHS Herbst 2026">
+      <h2 id="h-import">Scans einlesen</h2>
+      <label>Kurs oder Lektion
+        <input id="impCourse" list="courseList" placeholder="z. B. A1 – Lektion 3">
         <datalist id="courseList"></datalist>
       </label>
-      <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-label="Scans hierher ziehen oder Dateien auswählen">
-        <p class="dz-main">Scans hierher ziehen</p>
-        <p class="muted">oder <span class="linklike">Dateien auswählen</span> (PDF, JPG, PNG, mehrere auf einmal)</p>
-        <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png" multiple class="sr-only" tabindex="-1">
+      <div id="dropZone" class="dropzone" tabindex="0" role="button" aria-describedby="dzHint">
+        <p class="dz-main">Scans hierher ziehen oder auswählen</p>
+        <p class="muted" id="dzHint">PDF, JPG oder PNG – beliebig viele Seiten</p>
       </div>
+      <input id="impFiles" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" multiple class="sr-only" tabindex="-1" aria-hidden="true">
       <div id="fileListWrap" class="hidden">
-        <div class="file-head"><span id="fileCount"></span><button type="button" id="clearFiles" class="ghost small">Alle entfernen</button></div>
-        <ol id="fileList" class="file-list"></ol>
+        <div class="row-between"><span id="fileCount"></span><button type="button" id="clearFiles" class="ghost small">Alle entfernen</button></div>
+        <ul id="fileList" class="file-list"></ul>
       </div>
-      <label class="check"><input id="impAutoCheck" type="checkbox" checked> Danach automatisch prüfen und ergänzen (Rechtschreibung, Vokalisierung, Umschrift)</label>
-      <button id="impBtn" class="primary">Scans auslesen</button>
+      <label class="check"><input id="impAutoCheck" type="checkbox" checked> Danach prüfen und ergänzen</label>
+      <button id="impBtn" class="primary big">Scans auslesen</button>
       <div id="impLog" class="log" aria-live="polite"></div>
     </div>
 
     <div id="pendingWrap" class="panel hidden">
-      <div class="pending-head">
-        <h2>Prüfen <span id="pendingCount" class="muted"></span></h2>
-        <div class="pending-actions">
-          <button id="checkPendingBtn" class="small">Prüfen und ergänzen</button>
-          <button id="selAll" class="ghost small">Alle</button>
-          <button id="selNone" class="ghost small">Keine</button>
-          <button id="discardBtn" class="ghost small danger">Verwerfen</button>
-        </div>
+      <div class="row-between">
+        <h2>Vor dem Speichern prüfen</h2>
+        <button id="discardBtn" class="ghost small danger">Verwerfen</button>
       </div>
-      <p class="legend"><span class="tag warn">unsicher</span> schwer lesbar oder ergänzt · <span class="tag fix">korrigiert</span> Rechtschreibung angepasst · <span class="tag dup">doppelt</span> schon vorhanden (abgewählt)</p>
+      <div class="row-between pending-tools">
+        <label class="check"><input type="checkbox" id="selAllBox"> <span id="pendingCount">Alle</span></label>
+        <button id="checkPendingBtn" class="small">Prüfen und ergänzen</button>
+      </div>
       <div id="pendingList"></div>
-      <button id="commitBtn" class="primary big">Ausgewählte zu GitHub speichern</button>
+      <button id="commitBtn" class="primary big">Speichern</button>
     </div>
   </section>
 
   <!-- EINSTELLUNGEN -->
-  <section id="view-settings" class="view">
-    <form id="settingsForm" class="panel" autocomplete="off">
-      <h2>GitHub</h2>
-      <p class="muted">Zum Speichern der Vokabeln. Auf dem Handy nur nötig, wenn du den Lernfortschritt synchronisieren willst.</p>
-      <div class="row">
-        <label>Benutzer / Org<input name="owner" placeholder="dein-github-name"></label>
-        <label>Repository<input name="repo" placeholder="persisch-karten"></label>
-      </div>
-      <div class="row">
-        <label>Branch<input name="branch"></label>
-        <label>Datei<input name="path"></label>
-      </div>
-      <label>Token (fine-grained, nur dieses Repo, „Contents: Read and write“)
-        <input name="ghToken" type="password" placeholder="github_pat_…">
-      </label>
-      <div class="test-row"><button type="button" id="testGh" class="small">Verbindung testen</button><span id="ghTestResult" class="test-result" role="status" aria-live="polite"></span></div>
+  <section id="view-settings" class="view" aria-labelledby="h-settings">
+    <h2 id="h-settings" class="sr-only">Einstellungen</h2>
+    <form id="settingsForm" autocomplete="off" novalidate>
+      <fieldset class="panel">
+        <legend>GitHub</legend>
+        <div class="grid2">
+          <label>Benutzername<input name="owner" autocapitalize="off" spellcheck="false"></label>
+          <label>Repository<input name="repo" autocapitalize="off" spellcheck="false"></label>
+        </div>
+        <label>Token<input name="ghToken" type="password" placeholder="github_pat_…" autocapitalize="off" spellcheck="false"></label>
+        <div class="test-row"><button type="button" id="testGh" class="small">Verbindung testen</button><span id="ghTestResult" class="test-result" role="status"></span></div>
+        <details>
+          <summary>Erweitert</summary>
+          <div class="grid2">
+            <label>Branch<input name="branch" autocapitalize="off" spellcheck="false"></label>
+            <label>Datei<input name="path" autocapitalize="off" spellcheck="false"></label>
+          </div>
+          <label class="check"><input name="syncProgress" type="checkbox"> Lernfortschritt zwischen Geräten synchronisieren</label>
+        </details>
+      </fieldset>
 
-      <h2>Claude</h2>
-      <p class="muted">Am Laptop zum Auslesen der Scans. Auf dem Handy optional: Dann werden Antworten, die nicht wörtlich passen, inhaltlich geprüft (z. B. „ich gehe“ statt „gehen“). API-Key aus der Claude Console (platform.claude.com/settings/keys).</p>
-      <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…"></label>
-      <label>Modell zum Auslesen und Prüfen<input name="model"></label>
-      <label>Modell zum Bewerten der Antworten (schnell)<input name="judgeModel"></label>
-      <label class="check"><input name="webSearch" type="checkbox"> Bei der Rechtschreibprüfung zusätzlich im Web nachschlagen (standardmäßig erlaubt, kostet etwas mehr)</label>
-      <label>Umschrift-Regeln
-        <textarea name="translitScheme" rows="4"></textarea>
-      </label>
-      <div class="test-row"><button type="button" id="testClaude" class="small">Key testen</button><span id="claudeTestResult" class="test-result" role="status" aria-live="polite"></span></div>
+      <fieldset class="panel">
+        <legend>Claude</legend>
+        <label>API-Key<input name="apiKey" type="password" placeholder="sk-ant-…" autocapitalize="off" spellcheck="false"></label>
+        <div class="test-row"><button type="button" id="testClaude" class="small">Key testen</button><span id="claudeTestResult" class="test-result" role="status"></span></div>
+        <label>Websuche beim Prüfen
+          <select name="webSearch">
+            <option value="off">Aus</option>
+            <option value="uncertain">Nur bei unsicheren Einträgen</option>
+            <option value="all">Bei allen Einträgen erlauben</option>
+          </select>
+        </label>
+        <details>
+          <summary>Erweitert</summary>
+          <label>Modell zum Auslesen und Prüfen<input name="model" autocapitalize="off" spellcheck="false"></label>
+          <label>Modell zum Bewerten von Antworten<input name="judgeModel" autocapitalize="off" spellcheck="false"></label>
+          <label>Umschrift-Regeln<textarea name="translitScheme" rows="5"></textarea></label>
+        </details>
+      </fieldset>
 
-      <h2>Lernen</h2>
-      <label>Neue Karten pro Tag<input name="newPerDay" type="number" min="0" max="500"></label>
-      <label class="check"><input name="syncProgress" type="checkbox"> Lernfortschritt über GitHub synchronisieren (braucht Token)</label>
+      <fieldset class="panel">
+        <legend>Lernen</legend>
+        <label>Neue Karten pro Tag<input name="newPerDay" type="number" min="0" max="500" inputmode="numeric"></label>
+      </fieldset>
 
-      <button type="submit" class="primary big">Speichern</button>
-      <p class="muted small">Token und API-Key bleiben nur in diesem Browser auf diesem Gerät gespeichert und werden nie ins Repo geschrieben.</p>
-      <hr>
-      <button type="button" id="resetProgress" class="ghost small danger">Lernfortschritt auf diesem Gerät zurücksetzen</button>
+      <fieldset class="panel">
+        <legend>Daten</legend>
+        <div class="btn-row">
+          <button type="button" id="downloadBtn" class="small">Vokabeln herunterladen</button>
+          <button type="button" id="resetProgress" class="small ghost danger">Lernfortschritt zurücksetzen</button>
+        </div>
+      </fieldset>
+      <p class="muted small center">Änderungen werden automatisch gespeichert. Token und API-Key bleiben nur auf diesem Gerät.</p>
     </form>
   </section>
 </main>
 
-<nav class="tabs" aria-label="Hauptnavigation">
-  <button data-view="learn" class="active" aria-current="page">Lernen</button>
-  <button data-view="list">Vokabeln</button>
-  <button data-view="import">Import</button>
-  <button data-view="settings">Einstellungen</button>
-</nav>
-
-<dialog id="editDialog">
+<dialog id="editDialog" aria-labelledby="editTitle">
   <form method="dialog" id="editForm">
     <h2 id="editTitle">Karte bearbeiten</h2>
     <label>Persisch<input name="fa" dir="rtl" lang="fa" class="fa" required></label>
-    <label>Vokalisiert (mit Kurzvokalzeichen)<input name="faVocal" dir="rtl" lang="fa" class="fa"></label>
+    <label>Vokalisiert<input name="faVocal" dir="rtl" lang="fa" class="fa"></label>
     <label>Umschrift<input name="translit"></label>
     <label>Deutsch<input name="de" required></label>
     <label>Notizen<textarea name="notes" rows="2"></textarea></label>
     <label>Kurs<input name="course" list="courseList"></label>
+    <p id="editNote" class="muted small" role="status"></p>
     <div class="dialog-actions">
       <button type="button" id="checkOneBtn" class="small">Prüfen und ergänzen</button>
-      <button value="delete" id="deleteBtn" class="ghost danger" formnovalidate>Löschen</button>
+      <button value="delete" id="deleteBtn" class="ghost small danger" formnovalidate>Löschen</button>
       <span class="spacer"></span>
       <button value="cancel" class="ghost" formnovalidate>Abbrechen</button>
       <button value="save" class="primary">Speichern</button>
@@ -219,9 +232,9 @@
   </form>
 </dialog>
 
-<dialog id="checkDialog">
+<dialog id="checkDialog" aria-labelledby="checkTitle">
   <form method="dialog">
-    <h2>Vorschläge prüfen</h2>
+    <h2 id="checkTitle">Vorschläge</h2>
     <p class="muted small" id="checkSummary"></p>
     <div id="checkList"></div>
     <div class="dialog-actions">
@@ -232,7 +245,9 @@
   </form>
 </dialog>
 
-<dialog id="imgDialog"><img id="imgFull" alt="Scan"><form method="dialog"><button class="primary">Schließen</button></form></dialog>
+<dialog id="imgDialog" aria-label="Scan">
+  <form method="dialog"><img id="imgFull" alt=""><div class="dialog-actions"><span class="spacer"></span><button class="primary">Schließen</button></div></form>
+</dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>

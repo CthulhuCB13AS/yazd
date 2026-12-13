@@ -1,5 +1,5 @@
 'use strict';
-/* Persisch-Karten – Scans → Vokabeln (Claude) → GitHub → Lernen (PWA) */
+/* Farsi – Scans → Vokabeln (Claude) → GitHub → Lernen (PWA) */
 
 const DAY = 86400000;
 const INTERVALS = [0, 1, 2, 4, 8, 16, 32, 64, 128]; // Tage je Fach (Leitner)
@@ -28,6 +28,8 @@ const S = {
   pageImages: {},
   session: null,
   editId: null,
+  restoreAsked: false,
+  importFiles: [],
 };
 
 /* ---------- Einstellungen ---------- */
@@ -45,9 +47,11 @@ function loadSettings() {
   S.settings = Object.assign({
     owner: g.owner, repo: g.repo, branch: 'main', path: 'data/vocab.json', ghToken: '',
     apiKey: '', model: 'claude-sonnet-5-5', newPerDay: 20, syncProgress: false,
-    webSearch: false, translitScheme: DEFAULT_SCHEME,
+    webSearch: 'uncertain', translitScheme: DEFAULT_SCHEME,
     learnCourse: '__random__', learnDir: 'fa-de', learnMode: 'due', learnCount: 20, judgeModel: 'claude-haiku-5-5',
   }, load(K.settings, {}));
+  if (typeof S.settings.webSearch === 'boolean') S.settings.webSearch = S.settings.webSearch ? 'uncertain' : 'off';
+  if (S.settings.learnDir !== 'de-fa') S.settings.learnDir = 'fa-de';
 }
 const saveSettings = () => store(K.settings, S.settings);
 const hasGh = () => !!(S.settings.owner && S.settings.repo && S.settings.ghToken);
@@ -59,7 +63,10 @@ function toast(msg, ms = 3200) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
 }
 const setStatus = s => { $('#status').textContent = s; };
+// Import nur am Desktop: auf Touch-Geräten ohne Maus ausgeblendet (siehe CSS)
+const isTouchOnly = matchMedia('(hover: none) and (pointer: coarse)').matches;
 function showView(name) {
+  if (name === 'import' && isTouchOnly) name = 'learn';
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + name));
   $$('.tabs button').forEach(b => { const on = b.dataset.view === name; b.classList.toggle('active', on); on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); });
   if (name === 'list') renderList();
@@ -138,22 +145,35 @@ function normalizeVocab(d) {
 }
 async function loadVocab(silent) {
   if (!silent) setStatus('lädt …');
+  const cached = normalizeVocab(load(K.vocab, null));
   try {
-    let data;
+    let data = null;
     if (hasGh()) data = (await ghGetJson(S.settings.path)).data;
     else {
       const r = await fetch(`${S.settings.path}?t=${Date.now()}`, { cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      data = await r.json();
+      if (r.ok) data = await r.json(); else if (r.status !== 404) throw new Error('HTTP ' + r.status);
     }
-    S.vocab = normalizeVocab(data);
+    const remote = normalizeVocab(data);
+    if (!remote.cards.length && cached.cards.length) {
+      // Online leer, auf dem Gerät aber Vokabeln: nichts überschreiben, Wiederherstellung anbieten
+      S.vocab = cached;
+      setStatus(`${cached.cards.length} Karten (nur auf diesem Gerät)`);
+      renderAll();
+      if (hasGh() && !S.restoreAsked) {
+        S.restoreAsked = true;
+        if (confirm(`Auf GitHub sind keine Vokabeln gespeichert, auf diesem Gerät aber ${cached.cards.length}. Wieder auf GitHub speichern?`))
+          await saveVocab(v => { const ids = new Set(v.cards.map(c => c.id)); v.cards.push(...cached.cards.filter(c => !ids.has(c.id))); }, `Vokabeln wiederhergestellt (${cached.cards.length})`).catch(() => { });
+      }
+      return;
+    }
+    S.vocab = remote;
     store(K.vocab, S.vocab);
     setStatus(`${S.vocab.cards.length} Karten`);
   } catch (e) {
     console.warn(e);
-    S.vocab = normalizeVocab(load(K.vocab, null));
-    setStatus(S.vocab.cards.length ? `${S.vocab.cards.length} Karten (offline)` : 'keine Verbindung');
-    if (hasGh()) toast(e.message);
+    S.vocab = cached;
+    setStatus(cached.cards.length ? `${cached.cards.length} Karten (offline)` : 'keine Verbindung');
+    if (hasGh() && !silent) toast(e.message);
   }
   if (S.settings.syncProgress && hasGh()) syncProgress(true);
   renderAll();
@@ -176,6 +196,29 @@ const normFa = s => String(s || '')
   .replace(/[‌‍‏‎]/g, '')       // ZWNJ etc.
   .replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ۀة]/g, 'ه').replace(/[أإآ]/g, 'ا')
   .replace(/\s+/g, '').trim();
+
+/* ---------- Mehrfacheinträge erkennen ---------- */
+/** Gleiches Wort = gleiche persische Schreibung (ohne Vokalzeichen, ك/ک usw. vereinheitlicht)
+ *  oder gleiche Umschrift UND gleiche deutsche Bedeutung. */
+function dupKeys(e) {
+  const keys = [], fa = normFa(e.fa), tr = normLat(e.translit), de = normDe(e.de);
+  if (fa) keys.push('fa:' + fa);
+  if (tr && de) keys.push('td:' + tr + '|' + de);
+  return keys;
+}
+/** Map Schlüssel → Karten, für schnelle Suche in großen Listen */
+function dupIndex(cards) {
+  const m = new Map();
+  for (const c of cards) for (const k of dupKeys(c)) { if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
+  return m;
+}
+const findDup = (e, index, exceptId) => { for (const k of dupKeys(e)) for (const c of index.get(k) || []) if (c.id !== exceptId) return c; return null; };
+/** IDs aller gespeicherten Karten, die mehrfach vorkommen */
+function duplicateIds() {
+  const ids = new Set();
+  for (const group of dupIndex(S.vocab.cards).values()) if (group.length > 1) group.forEach(c => ids.add(c.id));
+  return ids;
+}
 
 /* ---------- Lernfortschritt ---------- */
 const saveProgress = () => store(K.progress, S.progress);
@@ -201,42 +244,48 @@ const RANDOM = '__random__';
 function filteredCards(course) {
   return S.vocab.cards.filter(c => !course || course === RANDOM || (c.course || 'Ohne Kurs') === course);
 }
-function itemsFor(course, dir) {
-  const out = [];
-  for (const card of filteredCards(course)) {
-    const dirs = dir === 'mix' ? [Math.random() < .5 ? 'fa-de' : 'de-fa'] : [dir];
-    for (const d of dirs) out.push({ card, dir: d, key: `${card.id}|${d}` });
-  }
-  return out;
+/** Karten eines Kurses ohne Mehrfacheinträge (gleiches Wort nur einmal abfragen). */
+function uniqueCards(course) {
+  const seen = new Set();
+  return filteredCards(course).filter(c => { const k = dupKeys(c); if (k.some(x => seen.has(x))) return false; k.forEach(x => seen.add(x)); return true; });
 }
+const itemsFor = (course, dir) => uniqueCards(course).map(card => ({ card, dir, key: `${card.id}|${dir}` }));
 function counts(course, dir) {
   const now = Date.now(); let due = 0, fresh = 0;
-  const dirs = dir === 'mix' ? ['fa-de', 'de-fa'] : [dir];
-  for (const c of filteredCards(course)) for (const d of dirs) {
-    const p = S.progress[`${c.id}|${d}`]; if (!p) fresh++; else if (p.due <= now) due++;
-  }
-  return { due, fresh, total: filteredCards(course).length };
+  const cards = uniqueCards(course);
+  for (const c of cards) { const p = S.progress[`${c.id}|${dir}`]; if (!p) fresh++; else if (p.due <= now) due++; }
+  return { due, fresh, total: cards.length };
 }
 function renderLearnSetup() {
   const sel = $('#learnCourse'), cur = S.settings.learnCourse ?? RANDOM;
   sel.innerHTML = `<option value="${RANDOM}">Zufällig aus allen Kursen</option><option value="">Alle Kurse</option>` +
     courses().map(c => `<option>${esc(c)}</option>`).join('');
   sel.value = [...sel.options].some(o => o.value === cur) ? cur : RANDOM;
-  $('#learnDir').value = S.settings.learnDir; $('#learnMode').value = S.settings.learnMode;
+  renderDirSwitch(); $('#learnMode').value = S.settings.learnMode;
   $('#learnCount').value = String(S.settings.learnCount);
   const random = sel.value === RANDOM;
   $('#learnModeWrap').classList.toggle('hidden', random);
-  const { due, fresh, total } = counts(sel.value, $('#learnDir').value);
+  $('#startBtn').disabled = !S.vocab.cards.length;
+  const { due, fresh, total } = counts(sel.value, S.settings.learnDir);
   const newLeft = Math.max(0, S.settings.newPerDay - newTodayCount());
   $('#learnStats').innerHTML = !S.vocab.cards.length
-    ? `<p class="muted">Noch keine Vokabeln. Lade am Laptop unter <b>Import</b> Scans hoch.</p>`
+    ? `<p class="muted">Noch keine Vokabeln. Scans liest du am Laptop unter „Import“ ein.</p>`
     : `<div><b>${due}</b><span>fällig</span></div><div><b>${Math.min(fresh, newLeft)}</b><span>neu heute</span></div><div><b>${total}</b><span>Karten</span></div>`;
 }
+function renderDirSwitch() {
+  const de = S.settings.learnDir === 'de-fa';
+  $('#dirFaDe').checked = !de; $('#dirDeFa').checked = de;
+  $('#dirSwitch').classList.toggle('right', de);
+}
+function setDirection(dir) {
+  S.settings.learnDir = dir; saveSettings(); renderDirSwitch();
+  if (S.session?.phase === 'ask') showCard(); else if (!S.session) renderLearnSetup();
+}
 function startSession() {
-  const course = $('#learnCourse').value, dir = $('#learnDir').value;
+  const course = $('#learnCourse').value, dir = S.settings.learnDir;
   const mode = course === RANDOM ? 'all' : $('#learnMode').value;
   const count = Number($('#learnCount').value) || Infinity;
-  Object.assign(S.settings, { learnCourse: course, learnDir: dir, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) }); saveSettings();
+  Object.assign(S.settings, { learnCourse: course, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) }); saveSettings();
   const items = itemsFor(course, dir);
   let queue;
   if (mode === 'all') queue = shuffle(items.slice());
@@ -253,13 +302,15 @@ function startSession() {
   }
   queue = queue.slice(0, count);
   if (!queue.length) { toast(items.length ? 'Heute ist nichts fällig. Wähle „Zufällig“ zum freien Üben.' : 'Keine Karten in dieser Auswahl.'); return; }
-  S.session = { queue, pos: 0, total: queue.length, right: 0, wrong: [], retries: {}, phase: 'ask' };
+  S.session = { queue, pos: 0, total: queue.length, wrong: [], retries: {}, phase: 'ask' };
   $('#learnSetup').classList.add('hidden'); $('#learnDone').classList.add('hidden'); $('#learnSession').classList.remove('hidden');
+  window.scrollTo(0, 0);
   showCard();
 }
 const faVoice = () => ('speechSynthesis' in window) && speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('fa'));
 function showCard() {
   const s = S.session, it = s.queue[s.pos], c = it.card;
+  it.dir = S.settings.learnDir; it.key = `${c.id}|${it.dir}`;   // Schalter gilt auch mitten in der Runde
   s.phase = 'ask'; s.result = null;
   const fa = `<div class="fa big" dir="rtl" lang="fa">${esc(c.fa)}</div>`;
   const de = `<div class="de big">${esc(c.de)}</div>`;
@@ -270,17 +321,17 @@ function showCard() {
   $('#cardBack').innerHTML = (it.dir === 'fa-de' ? voc + de + tr : fa + voc + tr) + notes;
   const p = S.progress[it.key];
   $('#cardMeta').innerHTML = `<span>${esc(c.course || '')}</span><span>${!p ? 'neu' : 'Fach ' + p.box}</span>`;
-  $('#cardBack').classList.add('hidden'); $('#card').className = 'card';
+  $('#cardBack').classList.add('hidden');
+  const card = $('#card'); card.className = 'card'; void card.offsetWidth; card.classList.add('enter');
   $('#speakBtn').classList.toggle('hidden', !(faVoice() && it.dir === 'fa-de'));
   const inp = $('#answerInput');
   inp.value = ''; inp.disabled = false;
   const toFa = it.dir === 'de-fa';
   inp.dir = toFa ? 'auto' : 'ltr'; inp.lang = toFa ? 'fa' : 'de'; inp.classList.toggle('fa', toFa);
-  $('#answerLabel').textContent = toFa ? 'Auf Persisch (persische Schrift oder Umschrift)' : 'Auf Deutsch';
-  inp.placeholder = toFa ? 'z. B. ketâb oder کتاب' : 'Bedeutung eingeben';
+  $('#answerLabel').textContent = toFa ? 'Auf Persisch' : 'Auf Deutsch';
+  inp.placeholder = toFa ? 'Persische Schrift oder Umschrift' : 'Bedeutung';
   $('#answerForm').classList.remove('hidden'); $('#result').classList.add('hidden');
   $('#checkBtn').disabled = false; $('#checkBtn').textContent = 'Prüfen';
-  $('#micBtn').classList.toggle('hidden', !SpeechRec);
   $('#progressFill').style.width = `${(s.pos / s.queue.length) * 100}%`;
   $('#progressText').textContent = `${s.pos + 1}/${s.queue.length}`;
   inp.focus({ preventScroll: true });
@@ -360,15 +411,15 @@ async function checkAnswer(e) {
   if (S.settings.apiKey && navigator.onLine !== false) {
     $('#checkBtn').disabled = true; $('#checkBtn').textContent = 'Prüfe …'; $('#answerInput').disabled = true;
     try { const r = await claudeGrade(it, answer); return showResult(r.ok, r.feedback, answer); }
-    catch (err) { console.warn(err); return showResult(false, 'Inhaltliche Prüfung gerade nicht möglich – nur wörtlicher Vergleich.', answer, true); }
+    catch (err) { console.warn(err); return showResult(false, 'Inhaltliche Prüfung gerade nicht möglich – nur wörtlicher Vergleich.', answer); }
   }
-  showResult(false, '', answer, true);
+  showResult(false, '', answer);
 }
 function dontKnow() {
   const s = S.session; if (!s || s.phase !== 'ask') return;
   showResult(false, '', '');
 }
-function showResult(ok, feedback, answer, offerOverride) {
+function showResult(ok, feedback, answer) {
   const s = S.session; s.phase = 'result'; s.result = { ok, answer };
   $('#cardBack').classList.remove('hidden');
   $('#card').className = 'card ' + (ok ? 'is-right' : 'is-wrong');
@@ -400,8 +451,7 @@ function record(ok) {
   s.prevProgress = prev ? { ...prev } : null;
   if (!prev) bumpNewToday();
   S.progress[it.key] = applyProgress(ok, prev);
-  if (ok) s.right++;
-  else {
+  if (!ok) {
     s.wrong.push(it);
     s.retries[it.key] = (s.retries[it.key] || 0) + 1;
     if (s.retries[it.key] <= 2) s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { ...it, retry: true }); // höchstens 2× pro Runde
@@ -415,7 +465,7 @@ function overrideRight() {
   if (idx > 0) { s.queue.splice(idx, 1); s.retries[it.key]--; }
   const wi = s.wrong.lastIndexOf(it); if (wi >= 0) s.wrong.splice(wi, 1);
   S.progress[it.key] = applyProgress(true, s.prevProgress); saveProgress();
-  s.right++; s.result.ok = true;
+  s.result.ok = true;
   $('#verdict').textContent = 'Richtig (von dir korrigiert)'; $('#verdict').className = 'verdict right';
   $('#card').className = 'card is-right'; $('#overrideBtn').classList.add('hidden');
   $('#nextBtn').focus();
@@ -426,71 +476,52 @@ function nextCard() {
   if (s.pos >= s.queue.length) endSession(); else showCard();
 }
 function endSession(aborted) {
-  const s = S.session; S.session = null; stopListening();
+  const s = S.session; S.session = null;
   $('#learnSession').classList.add('hidden');
-  if (aborted || !s) { $('#learnSetup').classList.remove('hidden'); renderLearnSetup(); }
-  else {
+  $('#learnSetup').classList.remove('hidden'); renderLearnSetup();
+  if (!aborted && s) {
     const uniqWrong = [...new Map(s.wrong.map(w => [w.card.id, w.card])).values()];
     $('#doneText').textContent = `${s.total} Karten · ${s.total - uniqWrong.length} beim ersten Mal richtig · ${uniqWrong.length} falsch`;
     $('#doneWrong').innerHTML = uniqWrong.length ? `<h3>Zum Wiederholen</h3><ul class="vocab-list">${uniqWrong.map(c =>
-      `<li><div class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</div><div class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span></div></li>`).join('')}</ul>` : '';
+      `<li class="vitem"><span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span></span><span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span></li>`).join('')}</ul>` : '';
     $('#learnDone').classList.remove('hidden');
-  }
+    $('#doneTitle').focus();
+  } else $('#startBtn').focus();
   if (S.settings.syncProgress && hasGh() && s) syncProgress(true);
 }
 
-/* --- Spracheingabe (Web Speech API) --- */
-const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null;
-function stopListening() { if (rec) { try { rec.abort(); } catch { } rec = null; } const b = $('#micBtn'); b.setAttribute('aria-pressed', 'false'); b.textContent = 'Sprechen'; b.classList.remove('listening'); }
-function toggleListening() {
-  if (rec) return stopListening();
-  const s = S.session; if (!s || s.phase !== 'ask' || !SpeechRec) return;
-  const it = s.queue[s.pos];
-  rec = new SpeechRec();
-  rec.lang = it.dir === 'fa-de' ? 'de-DE' : 'fa-IR';
-  rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = false;
-  const b = $('#micBtn'); b.setAttribute('aria-pressed', 'true'); b.textContent = 'Hört zu …'; b.classList.add('listening');
-  let final = '';
-  rec.onresult = ev => {
-    let txt = '';
-    for (const r of ev.results) { txt += r[0].transcript; if (r.isFinal) final = txt; }
-    $('#answerInput').value = txt;
-  };
-  rec.onerror = ev => {
-    const m = { 'not-allowed': 'Mikrofon-Zugriff wurde nicht erlaubt.', 'service-not-allowed': 'Spracherkennung ist auf diesem Gerät nicht verfügbar.',
-      'language-not-supported': 'Diese Sprache wird von der Spracherkennung des Geräts nicht unterstützt.', 'no-speech': 'Nichts gehört – bitte nochmal.', 'network': 'Spracherkennung braucht eine Internetverbindung.' }[ev.error];
-    if (m) toast(m, 5000);
-  };
-  rec.onend = () => { stopListening(); if (final.trim() && S.session?.phase === 'ask') checkAnswer(); };
-  try { rec.start(); } catch (e) { stopListening(); toast('Spracherkennung konnte nicht starten.'); }
-}
-
 /* ---------- Vokabelliste ---------- */
+const DUPS = '__dups__';
 function visibleCards() {
-  const q = $('#search').value.trim().toLowerCase(), qn = normFa(q);
-  return filteredCards($('#listCourse').value).filter(c => !q ||
+  const q = $('#search').value.trim().toLowerCase(), qn = normFa(q), course = $('#listCourse').value;
+  let cards = filteredCards(course === DUPS ? '' : course);
+  if (course === DUPS) { const ids = duplicateIds(); cards = cards.filter(c => ids.has(c.id)).sort((a, b) => normFa(b.fa).localeCompare(normFa(a.fa))); }
+  return cards.filter(c => !q ||
     (qn && normFa(c.fa).includes(qn)) || (c.translit || '').toLowerCase().includes(q) || (c.de || '').toLowerCase().includes(q) || (c.notes || '').toLowerCase().includes(q));
 }
 function renderList() {
-  const sel = $('#listCourse'), cur = sel.value;
-  sel.innerHTML = `<option value="">Alle Kurse</option>` + courses().map(c => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('');
+  const sel = $('#listCourse'), cur = sel.value, dupIds = duplicateIds();
+  sel.innerHTML = `<option value="">Alle Kurse</option>` + courses().map(c => `<option>${esc(c)}</option>`).join('') +
+    (dupIds.size ? `<option value="${DUPS}">Mehrfacheinträge (${dupIds.size})</option>` : '');
+  sel.value = [...sel.options].some(o => o.value === cur) ? cur : '';
   const list = visibleCards();
-  $('#listCount').textContent = `${list.length} von ${S.vocab.cards.length}`;
-  $('#vocabList').innerHTML = list.slice().reverse().map(c => {
+  $('#listCount').textContent = list.length === S.vocab.cards.length ? `${list.length} Karten` : `${list.length} von ${S.vocab.cards.length} Karten`;
+  $('#checkListBtn').disabled = !list.length;
+  $('#vocabList').innerHTML = (sel.value === DUPS ? list : list.slice().reverse()).map(c => {
     const p = S.progress[`${c.id}|fa-de`];
-    return `<li data-id="${esc(c.id)}">
-      <div class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</div>
-      <div class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span><span class="muted small">${esc(c.course || '')}${p ? ' · Fach ' + p.box : ''}</span></div>
-    </li>`;
-  }).join('') || `<li class="empty muted">Keine Treffer.</li>`;
+    return `<li><button type="button" class="vitem" data-id="${esc(c.id)}">
+      <span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span><span class="muted small">${esc(c.course || '')}${p ? ' · Fach ' + p.box : ''}${c.uncertain ? ' · unsicher' : ''}${dupIds.has(c.id) ? ' · mehrfach' : ''}</span></span>
+      <span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span>
+    </button></li>`;
+  }).join('') || `<li class="empty muted">${S.vocab.cards.length ? 'Keine Treffer.' : 'Noch keine Vokabeln.'}</li>`;
 }
 function openEdit(id) {
   const f = $('#editForm'); S.editId = id;
-  const c = id ? S.vocab.cards.find(x => x.id === id) : { course: S.settings.learnCourse || '' };
+  const c = id ? S.vocab.cards.find(x => x.id === id) : { course: (S.settings.learnCourse !== RANDOM && S.settings.learnCourse) || '' };
   for (const n of ['fa', 'faVocal', 'translit', 'de', 'notes', 'course']) f.elements[n].value = c?.[n] || '';
   $('#editTitle').textContent = id ? 'Karte bearbeiten' : 'Neue Karte';
   $('#deleteBtn').classList.toggle('hidden', !id);
+  $('#editNote').textContent = ''; S.dupWarned = '';
   $('#editDialog').returnValue = '';
   $('#editDialog').showModal();
 }
@@ -503,14 +534,24 @@ async function onEditClose() {
     else await saveVocab(v => v.cards.push({ id: uid(), ...vals, added: today(), source: 'manuell' }), `Vokabel hinzugefügt: ${vals.fa}`).catch(() => { });
   } else if (action === 'delete' && id) {
     const c = S.vocab.cards.find(x => x.id === id);
-    if (confirm(`„${c?.fa} – ${c?.de}“ wirklich löschen?`))
+    if (confirm(`„${c?.fa} – ${c?.de}“ löschen?`))
       await saveVocab(v => { v.cards = v.cards.filter(x => x.id !== id); }, `Vokabel gelöscht: ${c?.fa}`).catch(() => { });
+  }
+}
+/** Vor dem Speichern: Gibt es das Wort schon? Dann im Dialog hinweisen; zweites „Speichern“ speichert trotzdem. */
+function onEditSubmit(e) {
+  if (e.submitter?.value !== 'save') return;
+  const f = $('#editForm'), vals = { fa: f.elements.fa.value.trim(), translit: f.elements.translit.value.trim(), de: f.elements.de.value.trim() };
+  const other = findDup(vals, dupIndex(S.vocab.cards), S.editId), sig = dupKeys(vals).join();
+  if (other && S.dupWarned !== sig) {
+    e.preventDefault(); S.dupWarned = sig;
+    $('#editNote').textContent = `Dieses Wort gibt es schon: ${other.de} (${other.course || 'ohne Kurs'}). Nochmal „Speichern“ drücken, um es trotzdem anzulegen.`;
   }
 }
 function downloadJson() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([prettyJson(S.vocab)], { type: 'application/json' }));
-  a.download = 'vocab.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  a.download = `farsi-vokabeln-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
 /* ---------- Import: Scans → Bilder ---------- */
@@ -584,17 +625,19 @@ async function claudeRequest(body) {
   }
 }
 /** Schickt eine Nachricht an Claude und gibt den Antworttext zurück. tools optional (z. B. Websuche). */
-async function claudeCall(content, maxTokens = 8000, tools, model) {
+async function claudeCallFull(content, maxTokens = 8000, tools, model) {
   const messages = [{ role: 'user', content }];
-  let text = '';
+  let text = ''; const all = [];
   for (let turn = 0; turn < 4; turn++) {
     const j = await claudeRequest({ max_tokens: maxTokens, messages, ...(tools ? { tools } : {}), ...(model ? { model } : {}) });
+    all.push(...j.content);
     text += j.content.filter(c => c.type === 'text').map(c => c.text).join('');
     if (j.stop_reason !== 'pause_turn') break;      // lange Websuche: weiterlaufen lassen
     messages.push({ role: 'assistant', content: j.content });
   }
-  return text;
+  return { text, content: all };
 }
+const claudeCall = async (...args) => (await claudeCallFull(...args)).text;
 function parseJson(text) {
   const a = text.indexOf('{'), b = text.lastIndexOf('}');
   if (a < 0 || b < a) throw new Error('Antwort enthielt kein JSON.');
@@ -618,40 +661,67 @@ function checkPrompt(items, web) {
 ${S.settings.translitScheme || DEFAULT_SCHEME}
 4. "de": deutsche Bedeutung unverändert übernehmen; nur Tippfehler oder eindeutig falsche Bedeutungen korrigieren.
 5. "comment": kurz auf Deutsch, was an "fa" oder "de" geändert wurde und warum. Leer, wenn nichts geändert wurde.
-${web ? '\nSchlage zweifelhafte Schreibungen mit der Websuche in Wörterbüchern nach (z. B. vajehyab.com, abadis.ir, Dehkhoda).\n' : ''}
+${web ? `6. "sources": Nutze die Websuche nur für Einträge, deren Schreibung oder Bedeutung du nicht sicher bestätigen kannst – bevorzugt Wörterbücher wie vajehyab.com, abadis.ir oder Dehkhoda. Trage bei diesen Einträgen die URLs der Seiten ein, auf die du dich stützt. Bei allen anderen Einträgen: [].
+` : ''}
 Antworte ausschließlich mit JSON, genau ein Ergebnis pro Eintrag, Feld "i" wie in der Eingabe:
-{"results":[{"i":0,"fa":"","faVocal":"","translit":"","de":"","comment":""}]}
+{"results":[{"i":0,"fa":"","faVocal":"","translit":"","de":"","comment":""${web ? ',"sources":[]' : ''}}]}
 
 Einträge:
 ${JSON.stringify(items.map((e, i) => ({ i, fa: e.fa, translit: e.translit || '', de: e.de, notes: e.notes || '' })))}`;
 }
-/** Gibt pro Eintrag {fa, faVocal, translit, de, comment} zurück (gleiche Reihenfolge, null bei Fehler). */
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+/** Ein Paket prüfen. Quellen werden nur übernommen, wenn sie wirklich in den Suchergebnissen vorkamen. */
+async function checkBatch(batch, web) {
+  const tools = web ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: Math.min(5, batch.length) }] : undefined;
+  const { text, content } = await claudeCallFull([{ type: 'text', text: checkPrompt(batch, web) }], 12000, tools);
+  // Nur Quellen akzeptieren, die wirklich in den Suchergebnissen vorkamen
+  const found = new Set();
+  for (const b of content) {
+    if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) if (r.url) found.add(r.url);
+    for (const c of b.citations || []) if (c.url) found.add(c.url);
+  }
+  const foundHosts = new Set([...found].map(hostOf));
+  return (parseJson(text).results || []).map(r => ({
+    i: Number(r.i),
+    fa: String(r.fa || '').trim(), faVocal: String(r.faVocal || '').trim(),
+    translit: String(r.translit || '').trim(), de: String(r.de || '').trim(), comment: String(r.comment || '').trim(),
+    sources: (Array.isArray(r.sources) ? r.sources : []).map(String)
+      .filter(u => found.has(u) || foundHosts.has(hostOf(u)))
+      .slice(0, 3).map(u => ({ url: u })),
+  }));
+}
+/** Prüft Einträge. Websuche je nach Einstellung: aus / nur unsichere / alle. */
 async function checkEntries(entries, log = () => { }) {
-  if (!S.settings.apiKey) { toast('Bitte zuerst den Claude-API-Key eintragen.'); showView('settings'); throw new Error('no key'); }
+  if (!S.settings.apiKey) { toast('Bitte zuerst den Claude-API-Key in den Einstellungen eintragen.'); showView('settings'); throw new Error('no key'); }
+  const mode = S.settings.webSearch;
   const out = new Array(entries.length).fill(null);
-  let web = !!S.settings.webSearch;
-  for (let start = 0; start < entries.length; start += CHECK_BATCH) {
-    const batch = entries.slice(start, start + CHECK_BATCH);
-    log(`Prüfe ${start + 1}–${start + batch.length} von ${entries.length} …`);
-    let text;
-    try {
-      text = await claudeCall([{ type: 'text', text: checkPrompt(batch, web) }], 12000,
-        web ? [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }] : undefined);
-    } catch (e) {
-      if (web && e.status === 400) { // Websuche nicht freigeschaltet → ohne weiter
-        web = false; toast('Websuche nicht verfügbar – prüfe ohne Websuche weiter.', 5000);
-        text = await claudeCall([{ type: 'text', text: checkPrompt(batch, false) }], 12000);
-      } else throw e;
-    }
-    for (const r of parseJson(text).results || []) {
-      const i = Number(r.i);
-      if (i >= 0 && i < batch.length) out[start + i] = {
-        fa: String(r.fa || '').trim(), faVocal: String(r.faVocal || '').trim(),
-        translit: String(r.translit || '').trim(), de: String(r.de || '').trim(), comment: String(r.comment || '').trim(),
-      };
+  const idx = entries.map((e, i) => i);
+  const useWeb = i => mode === 'all' || (mode === 'uncertain' && entries[i].uncertain);
+  const groups = [{ web: true, ids: idx.filter(useWeb) }, { web: false, ids: idx.filter(i => !useWeb(i)) }];
+  let webOk = true, done = 0;
+  for (const g of groups) {
+    for (let start = 0; start < g.ids.length; start += CHECK_BATCH) {
+      const ids = g.ids.slice(start, start + CHECK_BATCH), batch = ids.map(i => entries[i]);
+      log(`Prüfe ${done + 1}–${done + batch.length} von ${entries.length}${g.web && webOk ? ' (mit Websuche)' : ''} …`);
+      let results;
+      try { results = await checkBatch(batch, g.web && webOk); }
+      catch (e) {
+        if (!(g.web && webOk && e.status === 400)) throw e;
+        webOk = false; toast('Websuche ist für diesen API-Key nicht freigeschaltet – prüfe ohne.', 5000);
+        results = await checkBatch(batch, false);
+      }
+      for (const r of results) if (r.i >= 0 && r.i < ids.length) out[ids[r.i]] = r;
+      done += batch.length;
     }
   }
   return out;
+}
+function applyCheck(p, r) {
+  if (r.fa && r.fa !== p.fa) { p.faOrig = p.faOrig || p.fa; p.fa = r.fa; p.fixed = true; }
+  if (r.de && r.de !== p.de) { p.deOrig = p.deOrig || p.de; p.de = r.de; p.fixed = true; }
+  if (r.faVocal) p.faVocal = r.faVocal;
+  if (r.translit) p.translit = r.translit;
+  p.comment = r.comment; p.sources = r.sources; p.checked = true;
 }
 async function checkPending(list) {
   const items = list || S.pending.filter(p => p.selected);
@@ -660,41 +730,38 @@ async function checkPending(list) {
   const line = document.createElement('div'); $('#impLog').appendChild(line);
   try {
     const res = await checkEntries(items, t => line.textContent = t);
-    let fixed = 0;
-    items.forEach((p, k) => {
-      const r = res[k]; if (!r) return;
-      if (r.fa && r.fa !== p.fa) { p.faOrig = p.faOrig || p.fa; p.fa = r.fa; p.fixed = true; fixed++; }
-      if (r.de && r.de !== p.de) { p.deOrig = p.deOrig || p.de; p.de = r.de; p.fixed = true; }
-      if (r.faVocal) p.faVocal = r.faVocal;
-      if (r.translit) p.translit = r.translit;
-      p.comment = r.comment; p.checked = true;
-    });
+    let fixed = 0, web = 0;
+    items.forEach((p, k) => { const r = res[k]; if (!r) return; const before = p.fa; applyCheck(p, r); if (p.fa !== before) fixed++; if (r.sources.length) web++; });
     store(K.pending, S.pending); renderPending();
-    line.textContent = `Geprüft: ${items.length} Vokabeln, ${fixed} Schreibung(en) korrigiert.`; line.className = 'ok';
-  } catch (e) { if (e.message !== 'no key') { line.textContent = `Fehler – ${e.message}`; line.className = 'err'; } }
+    line.textContent = `Geprüft: ${items.length} Vokabeln, ${fixed} korrigiert${web ? `, ${web} im Web nachgeschlagen` : ''}.`; line.className = 'ok';
+  } catch (e) { if (e.message === 'no key') line.remove(); else { line.textContent = `Fehler – ${e.message}`; line.className = 'err'; } }
   finally { btn.disabled = false; }
 }
+const sourcesHtml = s => s?.length ? `<span class="tag web">nachgeschlagen</span><span class="sources">${s.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(hostOf(x.url))}</a>`).join('')}</span>` : '';
 
 let checkProposals = [];
 async function checkSaved() {
   const cards = visibleCards();
-  if (!cards.length) return toast('Keine Karten angezeigt.');
-  if (cards.length > 60 && !confirm(`${cards.length} Karten prüfen? Das dauert etwas und verursacht API-Kosten.`)) return;
-  const btn = $('#checkListBtn'); btn.disabled = true; const label = btn.textContent;
+  if (!cards.length) return;
+  if (cards.length > 60 && !confirm(`${cards.length} Karten prüfen? Das dauert etwas und kostet API-Guthaben.`)) return;
+  const btn = $('#checkListBtn'), label = btn.textContent; btn.disabled = true;
   try {
-    const res = await checkEntries(cards, t => btn.textContent = t);
-    checkProposals = cards.map((c, k) => ({ c, r: res[k] })).filter(({ c, r }) => r && (
-      (r.fa && r.fa !== c.fa) || (r.de && r.de !== c.de) || (r.faVocal && r.faVocal !== (c.faVocal || '')) || (r.translit && r.translit !== (c.translit || ''))));
+    const res = await checkEntries(cards, t => btn.textContent = t.replace(/ …$/, '…'));
+    const changed = (c, r) => r && ((r.fa && r.fa !== c.fa) || (r.de && r.de !== c.de) || (r.faVocal && r.faVocal !== (c.faVocal || '')) || (r.translit && r.translit !== (c.translit || '')));
+    checkProposals = cards.map((c, k) => ({ c, r: res[k] })).filter(({ c, r }) => changed(c, r) || (r && c.uncertain));
     if (!checkProposals.length) return toast('Alles geprüft – keine Änderungen nötig.');
-    const diff = (a, b, cls = '') => a === b || !b ? `<span class="${cls}">${esc(a)}</span>` : `${a ? `<del class="${cls}">${esc(a)}</del> ` : ''}<ins class="${cls}">${esc(b)}</ins>`;
-    $('#checkSummary').textContent = `${checkProposals.length} von ${cards.length} Karten mit Änderungen. Abgewählte bleiben unverändert.`;
+    const diff = (a, b, fa) => {
+      const cls = fa ? ' class="fa"' : '';
+      return a === b || !b ? `<span${cls}>${esc(a)}</span>` : `${a ? `<del${cls}>${esc(a)}</del> ` : ''}<ins${cls}>${esc(b)}</ins>`;
+    };
+    $('#checkSummary').textContent = `${checkProposals.length} von ${cards.length} Karten. Abgewählte bleiben unverändert.`;
     $('#checkList').innerHTML = checkProposals.map(({ c, r }, k) => `
       <div class="prow diff">
-        <input type="checkbox" class="sel" data-k="${k}" checked aria-label="übernehmen">
-        <div class="wide fa" dir="rtl" lang="fa" style="font-size:1.25rem">${diff(c.fa, r.fa, 'fa')}</div>
-        <div class="wide fa-vocal" dir="rtl" lang="fa">${diff(c.faVocal || '', r.faVocal, 'fa')}</div>
-        <div class="wide">${diff(c.translit || '', r.translit)} · ${diff(c.de, r.de)}</div>
-        ${r.comment ? `<div class="comment">${esc(r.comment)}</div>` : ''}
+        <input type="checkbox" class="sel" data-k="${k}" checked aria-label="Änderung an ${esc(c.de)} übernehmen">
+        <div dir="rtl" lang="fa" style="font-size:1.25rem">${diff(c.fa, r.fa, true)}</div>
+        <div class="fa-vocal" dir="rtl" lang="fa">${diff(c.faVocal || '', r.faVocal, true)}</div>
+        <div>${diff(c.translit || '', r.translit)} · ${diff(c.de, r.de)}</div>
+        <div class="meta">${sourcesHtml(r.sources)}${r.comment ? ` ${esc(r.comment)}` : ''}</div>
       </div>`).join('');
     $('#checkDialog').returnValue = '';
     $('#checkDialog').showModal();
@@ -711,49 +778,50 @@ async function applyChecked() {
       const r = map.get(card.id); if (!r) continue;
       if (r.fa) card.fa = r.fa; if (r.de) card.de = r.de;
       if (r.faVocal) card.faVocal = r.faVocal; if (r.translit) card.translit = r.translit;
+      delete card.uncertain;
     }
-  }, `Rechtschreibung/Vokalisierung/Umschrift: ${chosen.length} Karten`).catch(() => { });
-  toast(`${chosen.length} Karten aktualisiert.`);
+  }, `Geprüft und ergänzt: ${chosen.length} Karten`).catch(() => { });
 }
 async function checkOne() {
-  const f = $('#editForm');
+  const f = $('#editForm'), note = $('#editNote');
   const e = { fa: f.elements.fa.value.trim(), translit: f.elements.translit.value.trim(), de: f.elements.de.value.trim(), notes: f.elements.notes.value.trim() };
-  if (!e.fa) return toast('Persisch ausfüllen.');
-  const btn = $('#checkOneBtn'); btn.disabled = true; btn.textContent = 'Prüfe …';
+  if (!e.fa) { note.textContent = 'Bitte zuerst Persisch ausfüllen.'; return f.elements.fa.focus(); }
+  const card = S.editId && S.vocab.cards.find(x => x.id === S.editId);
+  e.uncertain = !!card?.uncertain;
+  const btn = $('#checkOneBtn'); btn.disabled = true; note.textContent = 'Wird geprüft …';
   try {
     const [r] = await checkEntries([e]);
     if (!r) throw new Error('Keine Antwort erhalten.');
     if (r.fa) f.elements.fa.value = r.fa; if (r.de) f.elements.de.value = r.de;
     if (r.faVocal) f.elements.faVocal.value = r.faVocal; if (r.translit) f.elements.translit.value = r.translit;
-    toast(r.comment || 'Ergänzt. Mit „Speichern“ übernehmen.', 6000);
-  } catch (err) { if (err.message !== 'no key') toast(err.message, 6000); }
-  finally { btn.disabled = false; btn.textContent = 'Prüfen und ergänzen'; }
+    note.innerHTML = `${esc(r.comment || 'Ergänzt.')} ${sourcesHtml(r.sources)} Mit „Speichern“ übernehmen.`;
+  } catch (err) { note.textContent = err.message === 'no key' ? '' : err.message; }
+  finally { btn.disabled = false; }
 }
 
 /* --- Dateiauswahl: sammeln per Auswahl oder Drag and Drop --- */
-S.importFiles = [];
 const isAccepted = f => /^(image\/(jpeg|png|webp)|application\/pdf)$/.test(f.type) || /\.(pdf|jpe?g|png|webp)$/i.test(f.name);
 function addFiles(list) {
-  const all = [...list], ok = all.filter(isAccepted);
+  const all = [...(list || [])], ok = all.filter(isAccepted);
   const key = f => `${f.name}|${f.size}`;
   const have = new Set(S.importFiles.map(x => key(x.file)));
   let added = 0;
   for (const f of ok) if (!have.has(key(f))) { S.importFiles.push({ file: f, url: f.type.startsWith('image/') ? URL.createObjectURL(f) : '' }); have.add(key(f)); added++; }
   if (all.length > ok.length) toast(`${all.length - ok.length} Datei(en) übersprungen – nur PDF, JPG, PNG.`, 5000);
-  else if (added < ok.length) toast('Doppelte Dateien wurden nicht erneut hinzugefügt.');
+  else if (added < ok.length) toast('Doppelte Dateien wurden ignoriert.');
   renderFiles();
 }
-function removeFile(i) { const x = S.importFiles.splice(i, 1)[0]; if (x?.url) URL.revokeObjectURL(x.url); renderFiles(); }
+function removeFile(i) { const x = S.importFiles.splice(i, 1)[0]; if (x?.url) URL.revokeObjectURL(x.url); renderFiles(); $('#dropZone').focus(); }
 function clearFiles() { S.importFiles.forEach(x => x.url && URL.revokeObjectURL(x.url)); S.importFiles = []; renderFiles(); }
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.round(b / 1e3) + ' KB';
+const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 function renderFiles() {
   const n = S.importFiles.length;
   $('#fileListWrap').classList.toggle('hidden', !n);
-  $('#fileCount').textContent = `${n} Datei${n === 1 ? '' : 'en'} ausgewählt`;
+  $('#fileCount').textContent = `${n} Datei${n === 1 ? '' : 'en'}`;
   $('#fileList').innerHTML = S.importFiles.map((x, i) => `<li>
-    ${x.url ? `<img class="fthumb" src="${x.url}" alt="">` : '<span class="fthumb pdf">PDF</span>'}
+    ${x.url ? `<img class="fthumb" src="${x.url}" alt="">` : '<span class="fthumb pdf" aria-hidden="true">PDF</span>'}
     <span class="fname">${esc(x.file.name)}<small>${fmtSize(x.file.size)}</small></span>
-    <button type="button" class="ghost" data-rm="${i}" aria-label="${esc(x.file.name)} entfernen">Entfernen</button></li>`).join('');
+    <button type="button" class="ghost small" data-rm="${i}" aria-label="${esc(x.file.name)} entfernen">Entfernen</button></li>`).join('');
   $('#impBtn').textContent = n ? `${n} Datei${n === 1 ? '' : 'en'} auslesen` : 'Scans auslesen';
 }
 function bindDropZone() {
@@ -762,15 +830,17 @@ function bindDropZone() {
   dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inp.click(); } };
   inp.onchange = () => { addFiles(inp.files); inp.value = ''; };
   let depth = 0;
-  dz.addEventListener('dragenter', e => { e.preventDefault(); depth++; dz.classList.add('dragover'); });
+  const hasFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
+  dz.addEventListener('dragenter', e => { if (!hasFiles(e)) return; e.preventDefault(); depth++; dz.classList.add('dragover'); });
   dz.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; dz.classList.remove('dragover'); } });
-  dz.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
-  dz.addEventListener('drop', e => { e.preventDefault(); depth = 0; dz.classList.remove('dragover'); addFiles(e.dataTransfer.files); });
-  // Dateien, die neben die Fläche fallen: im Import-Tab trotzdem übernehmen, sonst nichts tun (Browser würde die Datei öffnen)
-  window.addEventListener('dragover', e => e.preventDefault());
+  dz.addEventListener('dragover', e => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  dz.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); depth = 0; dz.classList.remove('dragover'); addFiles(e.dataTransfer.files); });
+  // Daneben fallen gelassen: im Import-Bereich trotzdem übernehmen, sonst verhindern, dass der Browser die Datei öffnet
+  window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
   window.addEventListener('drop', e => {
+    if (!hasFiles(e)) return;
     e.preventDefault();
-    if ($('#view-import').classList.contains('active') && !dz.contains(e.target)) addFiles(e.dataTransfer.files);
+    if ($('#view-import').classList.contains('active')) addFiles(e.dataTransfer.files);
   });
   $('#fileList').onclick = e => { const b = e.target.closest('[data-rm]'); if (b) removeFile(+b.dataset.rm); };
   $('#clearFiles').onclick = clearFiles;
@@ -779,120 +849,148 @@ function bindDropZone() {
 async function runImport() {
   const files = S.importFiles.map(x => x.file);
   if (!files.length) return toast('Bitte zuerst Scans hinzufügen.');
-  if (!S.settings.apiKey) { toast('Bitte zuerst den Claude-API-Key eintragen.'); return showView('settings'); }
+  if (!S.settings.apiKey) { toast('Bitte zuerst den Claude-API-Key in den Einstellungen eintragen.'); return showView('settings'); }
   const course = $('#impCourse').value.trim() || 'Ohne Kurs';
   const logEl = $('#impLog'); logEl.innerHTML = '';
   const line = t => { const d = document.createElement('div'); d.textContent = t; logEl.appendChild(d); return d; };
   const btn = $('#impBtn'); btn.disabled = true;
-  let found = 0; const before = new Set(S.pending.map(p => p.pid));
+  let found = 0, failed = false; const before = new Set(S.pending.map(p => p.pid));
   try {
     for (const file of files) {
       const status = line(`${file.name}: wird vorbereitet …`);
       let pages;
       try { pages = await fileToPages(file, t => status.textContent = t); }
-      catch (e) { status.textContent = `${file.name}: Fehler – ${e.message}`; status.className = 'err'; continue; }
-      status.textContent = `${file.name}: ${pages.length} Seite(n)`;
+      catch (e) { status.textContent = `${file.name}: Fehler – ${e.message}`; status.className = 'err'; failed = true; continue; }
+      status.remove();
       for (const pg of pages) {
-        const l = line(`${pg.label}: Claude liest …`);
+        const l = line(`${pg.label}: wird gelesen …`);
         try {
           const text = await claudeCall([
             { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: pg.dataUrl.split(',')[1] } },
             { type: 'text', text: PROMPT },
           ]);
           const entries = parseEntries(text);
-          S.pageImages[pg.label] = pg.dataUrl;
+          const key = `${course}|${pg.label}`;
+          S.pageImages[key] = pg.dataUrl;
           addPending(entries, course, pg.label);
           found += entries.length;
           l.textContent = `${pg.label}: ${entries.length} Vokabeln`;
-        } catch (e) { l.textContent = `${pg.label}: Fehler – ${e.message}`; l.className = 'err'; }
+        } catch (e) { l.textContent = `${pg.label}: Fehler – ${e.message}`; l.className = 'err'; failed = true; }
       }
     }
-    line(`Ausgelesen: ${found} Vokabeln.`).className = 'ok';
-    if (!logEl.querySelector('.err')) clearFiles();   // nur bei Erfolg leeren – sonst kann man es erneut versuchen
+    if (!failed) clearFiles();   // bei Fehlern bleibt die Liste für einen neuen Versuch stehen
     const fresh = S.pending.filter(p => !before.has(p.pid) && p.selected);
     if ($('#impAutoCheck').checked && fresh.length) await checkPending(fresh);
-    line('Fertig. Bitte unten durchsehen und speichern.');
+    line(`${found} Vokabeln ausgelesen${failed ? ' – nicht alle Seiten konnten gelesen werden' : ''}. Bitte unten durchsehen.`).className = failed ? 'err' : 'ok';
+    if (found) $('#pendingWrap').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
   } finally { btn.disabled = false; }
 }
 function addPending(entries, course, source) {
-  const known = new Set(S.vocab.cards.map(c => normFa(c.fa)));
-  const inPending = new Set(S.pending.map(p => normFa(p.fa)));
-  for (const e of entries) {
-    const n = normFa(e.fa);
-    const dup = !!n && (known.has(n) || inPending.has(n));
-    inPending.add(n);
-    S.pending.push({ pid: uid(), ...e, course, source, dup, selected: !dup });
-  }
+  for (const e of entries) S.pending.push({ pid: uid(), ...e, course, source, selected: true });
   store(K.pending, S.pending);
   renderPending();
+}
+/** Markiert Einträge, die es schon gibt oder die im Import mehrfach vorkommen.
+ *  Wird ein Eintrag neu als doppelt erkannt, wird er abgewählt; eine spätere Auswahl durch dich bleibt bestehen. */
+function refreshDups() {
+  const saved = dupIndex(S.vocab.cards), seen = new Set();
+  for (const p of S.pending) {
+    const was = p.dup, hit = findDup(p, saved);
+    const keys = dupKeys(p);
+    p.dup = hit ? 'saved' : keys.some(k => seen.has(k)) ? 'import' : '';
+    p.dupInfo = hit ? `${hit.de}, ${hit.course || 'ohne Kurs'}` : '';
+    keys.forEach(k => seen.add(k));
+    if (p.dup && !was) p.selected = false;
+  }
+  store(K.pending, S.pending);
+}
+function updatePendingCounts() {
+  const sel = S.pending.filter(p => p.selected).length, n = S.pending.length;
+  const box = $('#selAllBox');
+  box.checked = sel === n && n > 0; box.indeterminate = sel > 0 && sel < n;
+  $('#pendingCount').textContent = `${sel} von ${n} ausgewählt`;
+  $('#commitBtn').textContent = sel ? `${sel} Vokabel${sel === 1 ? '' : 'n'} speichern` : 'Nichts ausgewählt';
+  $('#commitBtn').disabled = !sel;
+  $('#checkPendingBtn').disabled = !sel;
 }
 function renderPending() {
   const wrap = $('#pendingWrap');
   wrap.classList.toggle('hidden', !S.pending.length);
   if (!S.pending.length) return;
-  const groups = {};
-  S.pending.forEach(p => (groups[p.source] ||= []).push(p));
-  $('#pendingList').innerHTML = Object.entries(groups).map(([src, items]) => `
+  refreshDups();
+  const groups = new Map();
+  for (const p of S.pending) { const k = `${p.course}|${p.source}`; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+  $('#pendingList').innerHTML = [...groups].map(([key, items]) => `
     <div class="pgroup">
       <div class="pgroup-head">
-        ${S.pageImages[src] ? `<img src="${S.pageImages[src]}" class="thumb" data-src="${esc(src)}" alt="">` : ''}
-        <span>${esc(src)} · <i>${esc(items[0].course)}</i></span>
+        ${S.pageImages[key] ? `<button type="button" class="thumb-btn" data-img="${esc(key)}" aria-label="Scan ${esc(items[0].source)} vergrößern"><img src="${S.pageImages[key]}" alt=""></button>` : ''}
+        <span>${esc(items[0].source)} · ${esc(items[0].course)}</span>
       </div>
       ${items.map(p => `
-      <div class="prow ${p.selected ? '' : 'off'} ${p.uncertain ? 'warn' : ''}" data-pid="${p.pid}">
-        <input type="checkbox" class="sel" ${p.selected ? 'checked' : ''} aria-label="übernehmen">
+      <div class="prow ${p.selected ? '' : 'off'} ${p.uncertain && !p.checked ? 'warn' : ''}" data-pid="${p.pid}">
+        <input type="checkbox" class="sel" ${p.selected ? 'checked' : ''} aria-label="${esc(p.de || p.fa)} übernehmen">
         <input class="fa" dir="rtl" lang="fa" data-f="fa" value="${esc(p.fa)}" placeholder="Persisch" aria-label="Persisch">
         <input class="fa" dir="rtl" lang="fa" data-f="faVocal" value="${esc(p.faVocal || '')}" placeholder="vokalisiert" aria-label="Persisch vokalisiert">
         <input data-f="translit" value="${esc(p.translit)}" placeholder="Umschrift" aria-label="Umschrift">
         <input data-f="de" value="${esc(p.de)}" placeholder="Deutsch" aria-label="Deutsch">
         <input data-f="notes" class="wide" value="${esc(p.notes)}" placeholder="Notizen" aria-label="Notizen">
-        <span class="tags">${p.uncertain ? '<span class="tag warn">unsicher</span>' : ''}${p.fixed ? `<span class="tag fix">korrigiert</span>${p.faOrig ? `vorher: <span class="fa" dir="rtl">${esc(p.faOrig)}</span> ` : ''}${p.deOrig ? `vorher: ${esc(p.deOrig)} ` : ''}` : ''}${p.dup ? '<span class="tag dup">doppelt</span>' : ''}${p.comment ? ` ${esc(p.comment)}` : ''}</span>
+        <div class="meta">${p.uncertain && !p.checked ? '<span class="tag warn">unsicher</span>' : ''}${p.dup === 'saved' ? `<span class="tag dup">schon vorhanden</span>${esc(p.dupInfo)} ` : p.dup === 'import' ? '<span class="tag dup">mehrfach im Import</span>' : ''}${p.fixed ? `<span class="tag fix">korrigiert</span>${p.faOrig ? `vorher <span class="fa" dir="rtl" lang="fa">${esc(p.faOrig)}</span> ` : ''}${p.deOrig ? `vorher „${esc(p.deOrig)}“ ` : ''}` : ''}${sourcesHtml(p.sources)}${p.comment ? ` ${esc(p.comment)}` : ''}</div>
       </div>`).join('')}
     </div>`).join('');
-  const sel = S.pending.filter(p => p.selected).length;
-  $('#pendingCount').textContent = `${sel} von ${S.pending.length} ausgewählt`;
-  $('#commitBtn').textContent = `${sel} Vokabeln zu GitHub speichern`;
+  updatePendingCounts();
 }
 async function commitPending() {
-  const chosen = S.pending.filter(p => p.selected && p.fa && p.de);
-  if (!chosen.length) return toast('Keine (vollständigen) Vokabeln ausgewählt.');
+  const chosen = S.pending.filter(p => p.selected);
+  const incomplete = chosen.filter(p => !p.fa || !p.de);
+  if (incomplete.length) { toast(`${incomplete.length} ausgewählte Einträge haben kein Persisch oder Deutsch.`, 5000); return; }
+  if (!chosen.length) return;
   const btn = $('#commitBtn'); btn.disabled = true;
   try {
     const coursesTxt = [...new Set(chosen.map(c => c.course))].join(', ');
+    let skipped = 0;
     await saveVocab(v => {
-      for (const p of chosen) v.cards.push({ id: uid(), fa: p.fa, faVocal: p.faVocal || '', translit: p.translit, de: p.de, notes: p.notes, course: p.course, source: p.source, added: today() });
+      skipped = 0;
+      const idx = dupIndex(v.cards);
+      for (const p of chosen) {
+        // Inzwischen von einem anderen Gerät gespeichert? Dann nicht nochmal anlegen (bewusst gewählte Duplikate schon).
+        if (!p.dup && findDup(p, idx)) { skipped++; continue; }
+        v.cards.push({
+        id: uid(), fa: p.fa, faVocal: p.faVocal || '', translit: p.translit, de: p.de, notes: p.notes, course: p.course,
+        source: p.source, added: today(), ...(p.uncertain && !p.checked ? { uncertain: true } : {}),
+        });
+      }
     }, `+${chosen.length} Vokabeln (${coursesTxt})`);
     const ids = new Set(chosen.map(c => c.pid));
     S.pending = S.pending.filter(p => !ids.has(p.pid)); store(K.pending, S.pending);
     renderPending();
-    toast(`${chosen.length} Vokabeln gespeichert. Auf dem Handy in ca. 1 Min. verfügbar.`, 5000);
-  } catch { } finally { btn.disabled = false; }
+    toast(`${chosen.length - skipped} Vokabeln gespeichert${skipped ? `, ${skipped} gab es schon` : ''}. Auf dem Handy in etwa einer Minute verfügbar.`, 5000);
+  } catch { } finally { updatePendingCounts(); }
 }
 
-/* ---------- Einstellungen-Formular ---------- */
+/* ---------- Einstellungen ---------- */
 function showTest(el, state, msg) { el.className = 'test-result ' + state; el.textContent = msg; }
 async function testGithub() {
   readSettingsForm();
   const el = $('#ghTestResult'), btn = $('#testGh'), s = S.settings;
-  if (!s.owner || !s.repo || !s.ghToken) return showTest(el, 'err', 'Nicht verbunden: Benutzer, Repository und Token ausfüllen.');
-  showTest(el, 'busy', 'Prüfe Verbindung …'); btn.disabled = true;
+  if (!s.owner || !s.repo || !s.ghToken) return showTest(el, 'err', 'Benutzername, Repository und Token ausfüllen.');
+  showTest(el, 'busy', 'Prüfe …'); btn.disabled = true;
   try {
     const r = await gh('');
     if (!r.ok) throw new Error(await ghErr(r));
     const repo = await r.json();
-    if (repo.default_branch && repo.default_branch !== s.branch) throw new Error(`Repo gefunden, aber Branch „${s.branch}“ passt nicht – das Repo nutzt „${repo.default_branch}“.`);
+    if (repo.default_branch && repo.default_branch !== s.branch) throw new Error(`Branch „${s.branch}“ passt nicht – das Repo nutzt „${repo.default_branch}“ (unter Erweitert ändern).`);
     const { data } = await ghGetJson(s.path);
-    showTest(el, 'ok', `Verbunden mit ${repo.full_name}. ${data ? normalizeVocab(data).cards.length + ' Karten gefunden.' : `Die Datei ${s.path} wird beim ersten Speichern angelegt.`}`);
-  } catch (e) { showTest(el, 'err', 'Nicht verbunden: ' + e.message.replace(/^GitHub:\s*/, '')); }
+    showTest(el, 'ok', `Verbunden mit ${repo.full_name} – ${data ? normalizeVocab(data).cards.length + ' Karten' : 'Datei wird beim ersten Speichern angelegt'}.`);
+  } catch (e) { showTest(el, 'err', e.message.replace(/^GitHub:\s*/, '')); }
   finally { btn.disabled = false; }
 }
 async function testClaude() {
   readSettingsForm();
   const el = $('#claudeTestResult'), btn = $('#testClaude');
   if (!S.settings.apiKey) return showTest(el, 'err', 'Kein API-Key eingetragen.');
-  showTest(el, 'busy', 'Prüfe Key …'); btn.disabled = true;
+  showTest(el, 'busy', 'Prüfe …'); btn.disabled = true;
   try { await claudeCall([{ type: 'text', text: 'Antworte nur mit: ok' }], 10); showTest(el, 'ok', 'Key funktioniert.'); }
-  catch (e) { showTest(el, 'err', e.message); }
+  catch (e) { showTest(el, 'err', e.message.replace(/^Claude:\s*/, '')); }
   finally { btn.disabled = false; }
 }
 function fillSettingsForm() {
@@ -902,13 +1000,17 @@ function fillSettingsForm() {
     if (el.type === 'checkbox') el.checked = !!v; else el.value = v;
   }
 }
+const GH_KEYS = ['owner', 'repo', 'branch', 'path', 'ghToken'];
 function readSettingsForm() {
-  const f = $('#settingsForm');
+  const f = $('#settingsForm'), before = GH_KEYS.map(k => S.settings[k]).join('|');
   for (const el of f.elements) {
     if (!el.name) continue;
-    S.settings[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) || 0 : el.value.trim();
+    S.settings[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Math.max(0, Number(el.value) || 0) : el.value.trim();
   }
+  if (!S.settings.branch) S.settings.branch = 'main';
+  if (!S.settings.path) S.settings.path = 'data/vocab.json';
   saveSettings();
+  return before !== GH_KEYS.map(k => S.settings[k]).join('|');
 }
 
 /* ---------- Gesamt-Render & Events ---------- */
@@ -922,64 +1024,71 @@ function renderAll() {
 function bind() {
   $$('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('#startBtn').onclick = startSession;
-  $('#reloadBtn').onclick = () => loadVocab();
-  $('#learnCourse').onchange = $('#learnDir').onchange = $('#learnMode').onchange = $('#learnCount').onchange = () => {
-    Object.assign(S.settings, { learnCourse: $('#learnCourse').value, learnDir: $('#learnDir').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) });
+  $$('#dirSwitch input').forEach(r => r.onchange = () => setDirection(r.value));
+  $('#learnCourse').onchange = $('#learnMode').onchange = $('#learnCount').onchange = () => {
+    Object.assign(S.settings, { learnCourse: $('#learnCourse').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) });
     saveSettings(); renderLearnSetup();
   };
   $('#quitBtn').onclick = () => endSession(true);
-  $('#doneBtn').onclick = () => { $('#learnDone').classList.add('hidden'); $('#learnSetup').classList.remove('hidden'); renderLearnSetup(); };
   $('#speakBtn').onclick = speak;
   $('#answerForm').onsubmit = checkAnswer;
   $('#dontKnowBtn').onclick = dontKnow;
   $('#nextBtn').onclick = nextCard;
   $('#overrideBtn').onclick = overrideRight;
-  $('#micBtn').onclick = toggleListening;
 
   $('#search').oninput = renderList; $('#listCourse').onchange = renderList;
-  $('#vocabList').onclick = e => { const li = e.target.closest('li[data-id]'); if (li) openEdit(li.dataset.id); };
+  $('#vocabList').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openEdit(b.dataset.id); };
   $('#addBtn').onclick = () => openEdit(null);
-  $('#downloadBtn').onclick = downloadJson;
   $('#editDialog').addEventListener('close', onEditClose);
+  $('#editForm').addEventListener('submit', onEditSubmit);
+  $('#checkOneBtn').onclick = checkOne;
+  $('#checkListBtn').onclick = checkSaved;
+  $('#checkDialog').addEventListener('close', applyChecked);
 
   $('#impBtn').onclick = runImport;
   bindDropZone();
   $('#pendingList').addEventListener('input', e => {
     const row = e.target.closest('.prow'); if (!row) return;
     const p = S.pending.find(x => x.pid === row.dataset.pid); if (!p) return;
-    if (e.target.classList.contains('sel')) {
-      p.selected = e.target.checked; row.classList.toggle('off', !p.selected);
-      const sel = S.pending.filter(x => x.selected).length;
-      $('#pendingCount').textContent = `${sel} von ${S.pending.length} ausgewählt`;
-      $('#commitBtn').textContent = `${sel} Vokabeln zu GitHub speichern`;
-    } else if (e.target.dataset.f) p[e.target.dataset.f] = e.target.value;
+    if (e.target.classList.contains('sel')) { p.selected = e.target.checked; row.classList.toggle('off', !p.selected); updatePendingCounts(); }
+    else if (e.target.dataset.f) p[e.target.dataset.f] = e.target.value;
     store(K.pending, S.pending);
   });
   $('#pendingList').addEventListener('click', e => {
-    if (e.target.classList.contains('thumb')) { $('#imgFull').src = e.target.src; $('#imgDialog').showModal(); }
+    const b = e.target.closest('[data-img]');
+    if (b) { $('#imgFull').src = S.pageImages[b.dataset.img]; $('#imgFull').alt = 'Scan ' + b.dataset.img.split('|')[1]; $('#imgDialog').showModal(); }
   });
-  $('#selAll').onclick = () => { S.pending.forEach(p => p.selected = true); store(K.pending, S.pending); renderPending(); };
-  $('#selNone').onclick = () => { S.pending.forEach(p => p.selected = false); store(K.pending, S.pending); renderPending(); };
-  $('#discardBtn').onclick = () => { if (confirm('Alle ausgelesenen, noch nicht gespeicherten Vokabeln verwerfen?')) { S.pending = []; store(K.pending, S.pending); renderPending(); } };
+  $('#selAllBox').onchange = e => { S.pending.forEach(p => p.selected = e.target.checked); store(K.pending, S.pending); renderPending(); };
+  $('#discardBtn').onclick = () => { if (confirm('Alle noch nicht gespeicherten Vokabeln verwerfen?')) { S.pending = []; store(K.pending, S.pending); renderPending(); $('#impLog').innerHTML = ''; } };
   $('#commitBtn').onclick = commitPending;
   $('#checkPendingBtn').onclick = () => checkPending();
-  $('#checkListBtn').onclick = checkSaved;
-  $('#checkDialog').addEventListener('close', applyChecked);
-  $('#checkOneBtn').onclick = checkOne;
 
-  $('#settingsForm').onsubmit = e => { e.preventDefault(); readSettingsForm(); toast('Gespeichert'); loadVocab(); };
+  const form = $('#settingsForm');
+  form.onsubmit = e => e.preventDefault();
+  form.addEventListener('change', e => {
+    if (e.target.closest('.test-row')) return;
+    const ghChanged = readSettingsForm();
+    if (ghChanged) { $('#ghTestResult').textContent = ''; $('#ghTestResult').className = 'test-result'; loadVocab(true); }
+    if (e.target.name === 'apiKey') { $('#claudeTestResult').textContent = ''; $('#claudeTestResult').className = 'test-result'; }
+    renderLearnSetup();
+  });
   $('#testGh').onclick = testGithub;
   $('#testClaude').onclick = testClaude;
+  $('#downloadBtn').onclick = downloadJson;
   $('#resetProgress').onclick = () => {
-    if (confirm('Lernfortschritt auf diesem Gerät löschen? (Vokabeln bleiben erhalten)')) { S.progress = {}; saveProgress(); store(K.newToday, {}); renderLearnSetup(); toast('Zurückgesetzt'); }
+    if (confirm('Lernfortschritt auf diesem Gerät löschen? Die Vokabeln bleiben erhalten.')) { S.progress = {}; saveProgress(); store(K.newToday, {}); renderLearnSetup(); toast('Lernfortschritt zurückgesetzt.'); }
   };
-  if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { };
+  // Neue Vokabeln automatisch holen, wenn die App wieder in den Vordergrund kommt
+  let lastLoad = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && !S.session && Date.now() - lastLoad > 60000) { lastLoad = Date.now(); loadVocab(true); }
+  });
 }
 
 function init() {
   loadSettings(); fillSettingsForm(); bind();
   S.vocab = normalizeVocab(load(K.vocab, null));
-  renderAll();
+  renderAll(); renderFiles();
   loadVocab();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
 }

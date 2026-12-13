@@ -1,6 +1,6 @@
 {
- "name": "Persisch-Karten",
- "short_name": "Persisch",
+ "name": "Farsi",
+ "short_name": "Farsi",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
