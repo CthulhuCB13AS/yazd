@@ -35,11 +35,17 @@
   <section id="view-learn" class="view active" aria-labelledby="h-learn">
     <h2 id="h-learn" class="sr-only">Lernen</h2>
 
-    <fieldset class="dir-switch" id="dirSwitch">
+    <fieldset class="seg" id="topicSwitch">
+      <legend class="sr-only">Lernstoff</legend>
+      <input type="radio" name="topic" id="topicVocab" value="vocab" class="sr-only"><label for="topicVocab">Vokabeln</label>
+      <input type="radio" name="topic" id="topicVerbs" value="verbs" class="sr-only"><label for="topicVerbs">Verben</label>
+      <span class="seg-thumb" aria-hidden="true"></span>
+    </fieldset>
+    <fieldset class="seg" id="dirSwitch">
       <legend class="sr-only">Abfragerichtung</legend>
       <input type="radio" name="learnDir" id="dirFaDe" value="fa-de" class="sr-only"><label for="dirFaDe">Persisch → Deutsch</label>
       <input type="radio" name="learnDir" id="dirDeFa" value="de-fa" class="sr-only"><label for="dirDeFa">Deutsch → Persisch</label>
-      <span class="dir-thumb" aria-hidden="true"></span>
+      <span class="seg-thumb" aria-hidden="true"></span>
     </fieldset>
 
     <div id="learnDone" class="panel hidden">
@@ -51,7 +57,33 @@
     <div id="learnSetup" class="panel">
       <div class="stats" id="learnStats"></div>
       <div class="grid2">
-        <label>Kurs <select id="learnCourse"></select></label>
+        <label data-topic="vocab">Kurs <select id="learnCourse"></select></label>
+        <label data-topic="verbs">Übung
+          <select id="verbEx">
+            <option value="conj">Konjugieren</option>
+            <option value="stem">Gegenwartsstamm</option>
+            <option value="meaning">Bedeutung</option>
+          </select>
+        </label>
+        <label id="verbTenseWrap">Zeit
+          <select id="verbTense">
+            <option value="present">Präsens</option>
+            <option value="past">Vergangenheit</option>
+            <option value="imperfect">Verlaufsform Vergangenheit</option>
+            <option value="perfect">Perfekt</option>
+            <option value="subjunctive">Subjunktiv</option>
+            <option value="imperative">Imperativ</option>
+            <option value="future">Futur</option>
+            <option value="mix">Alle gemischt</option>
+          </select>
+        </label>
+        <label id="verbSetWrap">Verben
+          <select id="verbSet">
+            <option value="all">Alle</option>
+            <option value="simple">Einfache Verben</option>
+            <option value="compound">Zusammengesetzte Verben</option>
+          </select>
+        </label>
         <label id="learnModeWrap">Reihenfolge
           <select id="learnMode">
             <option value="due">Wiederholungsplan</option>
@@ -216,7 +248,7 @@
 
       <fieldset class="panel">
         <legend>Lernen</legend>
-        <label>Neue Karten pro Tag<input name="newPerDay" type="number" min="0" max="500" inputmode="numeric"></label>
+        <label>Neue Karten pro Tag (je für Vokabeln und Verben)<input name="newPerDay" type="number" min="0" max="500" inputmode="numeric"></label>
       </fieldset>
 
       <fieldset class="panel">
@@ -259,7 +291,7 @@
     <div class="dialog-actions">
       <span class="spacer"></span>
       <button type="submit" value="cancel" class="ghost">Abbrechen</button>
-      <button type="submit" value="apply" class="primary" id="checkApply">Übernehmen</button>
+      <button type="submit" value="apply" class="primary">Übernehmen</button>
     </div>
   </form>
 </dialog>
@@ -269,6 +301,7 @@
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="verbs.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

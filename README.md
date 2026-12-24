@@ -51,9 +51,10 @@ Websuche (*Einstellungen → Claude*):
 - **Aus**
 
 **Lernen**
-- Oben mit dem Schieberegler wählen: **Persisch → Deutsch** oder **Deutsch → Persisch**. Das wirkt auch mitten in einer Runde.
+- Ganz oben umschalten: **Vokabeln** (deine Karten) oder **Verben** (mitgelieferte Liste, siehe unten).
+- Darunter mit dem Schieberegler wählen: **Persisch → Deutsch** oder **Deutsch → Persisch**. Das wirkt auch mitten in einer Runde.
 - Kurs („Zufällig aus allen Kursen“ oder ein Kurs), Reihenfolge und Anzahl wählen.
-- Antwort eintippen, mit Enter prüfen, Enter → nächste Karte.
+- Antwort eintippen, mit Enter prüfen, Enter → nächste Karte. Ein leeres Feld wird nicht gewertet; die Lösung gibt es mit „Weiß ich nicht“.
   - Artikel, Groß-/Kleinschreibung, ä/ae und kleine Tippfehler zählen nicht.
   - Persisch darf in Schrift oder Umschrift eingegeben werden.
   - Passt die Antwort nicht wörtlich, bewertet Claude sie inhaltlich (mit API-Key).
@@ -61,8 +62,27 @@ Websuche (*Einstellungen → Claude*):
 - Aufhören jederzeit mit „Runde beenden“ oder einem Klick auf „Farsi“ oben links. Bereits beantwortete Karten sind gespeichert.
 - Falsche Karten kommen in der Runde bis zu zweimal wieder. Richtige steigen im Wiederholungsplan auf (1, 2, 4, 8 … Tage).
 
+## Verben
+
+Die App bringt 144 Verben mit: 86 einfache Verben (alle gängigen, inklusive der unregelmäßigen Gegenwartsstämme) und 58 häufige zusammengesetzte Verben (mit kardan, šodan, dâdan, zadan, gereftan, dâštan, raftan, âmadan …). Die Liste steht in `verbs.js`, getrennt von deinen Vokabeln.
+
+**Übungen**
+- **Konjugieren:** z. B. „رفتن · raftan · gehen – Präsens · wir“ → „mi-ravim“ oder „می‌رویم“. Gelegentlich wird die verneinte Form gefragt. Bei einem Fehler zeigt die Lösung die ganze Zeitform.
+- **Gegenwartsstamm:** z. B. „رفتن – Gegenwartsstamm?“ → „rav“ oder „رو“.
+- **Bedeutung:** Infinitiv ↔ Deutsch, wie bei den Vokabeln (mit Richtungsschalter).
+
+**Zeiten:** Präsens, Vergangenheit, Verlaufsform der Vergangenheit, Perfekt, Subjunktiv, Imperativ, Futur – einzeln oder gemischt.
+
+**Bewertung:** Verbformen werden genau verglichen (miravam ≠ miravim). Gleichwertig sind Schrift/Umschrift, mit/ohne Halbabstand oder Bindestrich, â/a, kh/x, be-/bo- (bokonam = bekonam) und bei kardan/šodan-Verbindungen mit oder ohne be- (kâr konam = kâr bekonam).
+
+**Hinweise**
+- Die Formen sind Schriftsprache (miravam), nicht Umgangssprache (miram).
+- Die Formen werden nach Regeln aus den beiden Stämmen gebildet; Sonderfälle (budan, dâštan, Stämme mit Vokal am Anfang wie âmadan → biyâyam) sind berücksichtigt. Fällt dir eine falsche Form auf, sag Bescheid.
+- Neue Karten pro Tag gelten getrennt für Vokabeln und Verben.
+
 ## Kosten
 - **GitHub:** kostenlos.
+- **Verben lernen:** kostenlos, alles läuft auf dem Gerät.
 - **Claude:**
   - Auslesen und Prüfen: etwa 4–5 Cent pro Scan-Seite.
   - Bewerten einer Antwort: unter 0,01 Cent.

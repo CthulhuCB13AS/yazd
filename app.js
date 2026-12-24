@@ -54,7 +54,12 @@ function loadSettings() {
     learnCourse: '__random__', learnDir: 'fa-de', learnMode: 'due', learnCount: 20, judgeModel: 'claude-haiku-5-5',
   }, load(K.settings, {}));
   if (typeof S.settings.webSearch === 'boolean') S.settings.webSearch = S.settings.webSearch ? 'uncertain' : 'off';
-  if (S.settings.learnDir !== 'de-fa') S.settings.learnDir = 'fa-de';
+  const valid = (key, allowed, fallback) => { if (!allowed.includes(S.settings[key])) S.settings[key] = fallback; };
+  valid('learnDir', ['fa-de', 'de-fa'], 'fa-de');
+  valid('topic', ['vocab', 'verbs'], 'vocab');
+  valid('verbEx', ['meaning', 'stem', 'conj'], 'conj');
+  valid('verbTense', [...Object.keys(Verbs.TENSES), 'mix'], 'present');
+  valid('verbSet', ['all', 'simple', 'compound'], 'all');
 }
 const saveSettings = () => store(K.settings, S.settings);
 const hasGh = () => !!(S.settings.owner && S.settings.repo && S.settings.ghToken);
@@ -239,8 +244,13 @@ async function syncProgress(silent) {
     renderLearnSetup();
   } catch (e) { if (!silent) toast(e.message); console.warn(e); }
 }
-function newTodayCount() { const n = load(K.newToday, {}); return n.date === today() ? n.n : 0; }
-function bumpNewToday() { store(K.newToday, { date: today(), n: newTodayCount() + 1 }); }
+/** Neue Karten heute – getrennt für Vokabeln und Verben (Schlüssel der Verben beginnen mit „v:“). */
+const topicOf = key => key.startsWith('v:') ? 'verbs' : 'vocab';
+function newTodayCount(topic) { const n = load(K.newToday, {}); return n.date === today() ? (n[topic] || 0) : 0; }
+function bumpNewToday(topic) {
+  const n = load(K.newToday, {}), fresh = n.date === today() ? n : { date: today() };
+  store(K.newToday, { ...fresh, [topic]: (fresh[topic] || 0) + 1 });
+}
 
 /* ---------- Lernen ---------- */
 const RANDOM = '__random__';
@@ -252,87 +262,171 @@ function uniqueCards(course) {
   const seen = new Set();
   return filteredCards(course).filter(c => { const k = dupKeys(c); if (k.some(x => seen.has(x))) return false; k.forEach(x => seen.add(x)); return true; });
 }
-const itemsFor = (course, dir) => uniqueCards(course).map(card => ({ card, dir, key: `${card.id}|${dir}` }));
-function counts(course, dir) {
+
+/* --- Lernobjekte: alles, was zum Abfragen einer Karte nötig ist --- */
+const faHtml = (s, cls = 'fa big') => `<div class="${cls}" dir="rtl" lang="fa">${esc(s)}</div>`;
+const textLine = (s, cls) => s ? `<div class="${cls}">${esc(s)}</div>` : '';
+const pickOne = a => a[Math.floor(Math.random() * a.length)];
+
+/** Bedeutung abfragen (Vokabel oder Verb): Persisch ↔ Deutsch. */
+function meaningItem({ key, fa, faVocal, tr, de, notes, meta, extra = '' }, dir) {
+  const toFa = dir === 'de-fa';
+  const vocal = faVocal && faVocal !== fa ? faHtml(faVocal, 'fa-vocal') : '';
+  return {
+    key: `${key}|${dir}`, meta, toFa,
+    front: toFa ? textLine(de, 'big') : faHtml(fa),
+    back: (toFa ? faHtml(fa) + vocal : vocal + textLine(de, 'big')) + textLine(tr, 'translit') + textLine(notes, 'notes') + extra,
+    label: toFa ? 'Auf Persisch' : 'Auf Deutsch',
+    accept: toFa ? { fa: [...alts(fa, normFa), ...alts(faVocal, normFa)], lat: alts(tr, normLat) } : { de: alts(de, normDe) },
+    tolerant: true,
+    judge: toFa ? `das deutsche Wort „${de}“ auf Persisch` : `das persische Wort „${fa}“ (${tr || ''}) auf Deutsch`,
+    solution: `Persisch „${fa}“, Umschrift „${tr || '–'}“, Deutsch „${de}“${notes ? `, Notiz: ${notes}` : ''}`,
+    summary: { fa: faVocal || fa, tr, de }, speak: fa,
+  };
+}
+const vocabItem = (c, dir) => meaningItem({ key: c.id, fa: c.fa, faVocal: c.faVocal, tr: c.translit, de: c.de, notes: c.notes, meta: c.course || 'Ohne Kurs' }, dir);
+
+const { VERBS, TENSES, PERSONS, conjugate, tensesFor, presentStem, pastStem, variants } = Verbs;
+const VERB_SETS = { all: () => true, simple: v => v.simple, compound: v => !v.simple };
+function verbHead(v, ask) {
+  return faHtml(v.fa) + textLine(`${v.tr} · ${v.de}`, 'translit') + textLine(ask, 'ask');
+}
+/** Verb abfragen: Bedeutung, Gegenwartsstamm oder eine konjugierte Form. */
+function verbItem(v, ex, tense, dir) {
+  const meta = v.simple ? 'Einfaches Verb' : 'Zusammengesetztes Verb';
+  const persian = (f, accept) => ({ toFa: true, label: 'Auf Persisch', tolerant: false, summary: { fa: f.fa, tr: f.tr, de: v.de }, speak: f.fa, accept });
+  if (ex === 'meaning') {
+    const stems = v.simple ? `Stämme: ${pastStem(v).tr} · ${presentStem(v).tr}` : '';
+    return meaningItem({ key: `v:${v.id}|meaning`, fa: v.fa, tr: v.tr, de: v.de, notes: stems, meta }, dir);
+  }
+  if (ex === 'stem') {
+    const st = presentStem(v);
+    if (!st) return null;
+    const ich = conjugate(v, 'present')[0];
+    return {
+      key: `v:${v.id}|stem`, meta, front: verbHead(v, 'Gegenwartsstamm?'),
+      back: faHtml(st.fa) + textLine(st.tr, 'translit') + textLine(`ich: ${ich.tr}`, 'notes'),
+      ...persian(st, { fa: [normFa(st.fa)], lat: [normLat(st.tr)] }),
+    };
+  }
+  const t = tense === 'mix' ? pickOne(tensesFor(v)) : tense;
+  const forms = conjugate(v, t);
+  if (!forms) return null;
+  const p = pickOne(forms.map((f, i) => f ? i : -1).filter(i => i >= 0));
+  const neg = Math.random() < 0.25;
+  const all = conjugate(v, t, neg), f = all[p], ok = variants(f, v, t, neg);
+  const table = `<table class="conj"><caption class="sr-only">${esc(TENSES[t])}${neg ? ', verneint' : ''}</caption>${all.map((x, i) => x
+    ? `<tr${i === p ? ' class="asked"' : ''}><th scope="row">${PERSONS[i]}</th><td dir="rtl" lang="fa" class="fa">${esc(x.fa)}</td><td>${esc(x.tr)}</td></tr>` : '').join('')}</table>`;
+  return {
+    key: `v:${v.id}|conj|${tense}`, meta,
+    front: verbHead(v, `${TENSES[t]} · ${PERSONS[p]}${neg ? ' · verneint' : ''}`),
+    back: table,
+    ...persian(f, { fa: ok.fa.map(normFa), lat: ok.tr.map(normLat) }),
+    summary: { fa: f.fa, tr: f.tr, de: `${v.de} – ${TENSES[t]}, ${PERSONS[p]}${neg ? ', verneint' : ''}` },
+  };
+}
+
+/** Lernobjekte der aktuellen Auswahl. */
+function currentItems() {
+  const s = S.settings, dir = s.learnDir;
+  // rebuild: Bedeutungskarten folgen dem Richtungsschalter auch mitten in der Runde
+  if (s.topic === 'verbs') {
+    const make = v => d => verbItem(v, s.verbEx, s.verbTense, d);
+    return VERBS.filter(VERB_SETS[s.verbEx === 'stem' ? 'simple' : s.verbSet] || VERB_SETS.all)
+      .map(v => { const it = make(v)(dir); return it && (s.verbEx === 'meaning' ? { ...it, rebuild: make(v) } : it); }).filter(Boolean);
+  }
+  return uniqueCards(s.learnCourse).map(c => ({ ...vocabItem(c, dir), rebuild: d => vocabItem(c, d) }));
+}
+function counts(items) {
   const now = Date.now(); let due = 0, fresh = 0;
-  const cards = uniqueCards(course);
-  for (const c of cards) { const p = S.progress[`${c.id}|${dir}`]; if (!p) fresh++; else if (p.due <= now) due++; }
-  return { due, fresh, total: cards.length };
+  for (const it of items) { const p = S.progress[it.key]; if (!p) fresh++; else if (p.due <= now) due++; }
+  return { due, fresh };
+}
+
+/* --- Auswahl vor der Runde --- */
+function renderSeg(id, value) {
+  const radios = $$(`#${id} input`);
+  radios.forEach(r => { r.checked = r.value === value; });
+  $('#' + id).classList.toggle('right', radios[1].checked);
 }
 function renderLearnSetup() {
-  const sel = $('#learnCourse'), cur = S.settings.learnCourse ?? RANDOM;
+  const s = S.settings, verbs = s.topic === 'verbs';
+  const sel = $('#learnCourse');
   sel.innerHTML = `<option value="${RANDOM}">Zufällig aus allen Kursen</option><option value="">Alle Kurse</option>` +
     courses().map(c => `<option>${esc(c)}</option>`).join('');
-  sel.value = [...sel.options].some(o => o.value === cur) ? cur : RANDOM;
-  renderDirSwitch(); $('#learnMode').value = S.settings.learnMode;
-  $('#learnCount').value = String(S.settings.learnCount);
-  const random = sel.value === RANDOM;
-  $('#learnModeWrap').classList.toggle('hidden', random);
-  $('#startBtn').disabled = !S.vocab.cards.length;
-  const { due, fresh, total } = counts(sel.value, S.settings.learnDir);
-  const newLeft = Math.max(0, S.settings.newPerDay - newTodayCount());
-  $('#learnStats').innerHTML = !S.vocab.cards.length
-    ? `<p class="muted">Noch keine Vokabeln. Scans liest du am Laptop unter „Import“ ein.</p>`
-    : `<div><b>${due}</b><span>fällig</span></div><div><b>${Math.min(fresh, newLeft)}</b><span>neu heute</span></div><div><b>${total}</b><span>Karten</span></div>`;
+  if (![...sel.options].some(o => o.value === s.learnCourse)) s.learnCourse = RANDOM;
+  for (const [id, key] of [['learnCourse', 'learnCourse'], ['learnMode', 'learnMode'], ['verbEx', 'verbEx'], ['verbTense', 'verbTense'], ['verbSet', 'verbSet']]) $('#' + id).value = s[key];
+  $('#learnCount').value = String(s.learnCount);
+  renderSeg('topicSwitch', s.topic); renderSeg('dirSwitch', s.learnDir);
+  $$('[data-topic]').forEach(el => el.classList.toggle('hidden', el.dataset.topic !== s.topic));
+  $('#verbTenseWrap').classList.toggle('hidden', !verbs || s.verbEx !== 'conj');
+  $('#verbSetWrap').classList.toggle('hidden', !verbs || s.verbEx === 'stem');
+  $('#learnModeWrap').classList.toggle('hidden', !verbs && s.learnCourse === RANDOM);
+  $('#dirSwitch').classList.toggle('hidden', verbs && s.verbEx !== 'meaning');
+  const items = currentItems(), { due, fresh } = counts(items);
+  const newLeft = Math.max(0, s.newPerDay - newTodayCount(s.topic));
+  $('#startBtn').disabled = !items.length;
+  $('#learnStats').innerHTML = !items.length
+    ? `<p class="muted">${verbs ? 'Keine Verben in dieser Auswahl.' : 'Noch keine Vokabeln. Scans liest du am Laptop unter „Import“ ein.'}</p>`
+    : `<div><b>${due}</b><span>fällig</span></div><div><b>${Math.min(fresh, newLeft)}</b><span>neu heute</span></div><div><b>${items.length}</b><span>${verbs ? 'Verben' : 'Karten'}</span></div>`;
 }
-function renderDirSwitch() {
-  const de = S.settings.learnDir === 'de-fa';
-  $('#dirFaDe').checked = !de; $('#dirDeFa').checked = de;
-  $('#dirSwitch').classList.toggle('right', de);
+function readLearnSetup() {
+  Object.assign(S.settings, {
+    learnCourse: $('#learnCourse').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value),
+    verbEx: $('#verbEx').value, verbTense: $('#verbTense').value, verbSet: $('#verbSet').value,
+  });
+  saveSettings(); renderLearnSetup();
 }
+function setTopic(topic) { S.settings.topic = topic; saveSettings(); $('#learnDone').classList.add('hidden'); renderLearnSetup(); }
 function setDirection(dir) {
-  S.settings.learnDir = dir; saveSettings(); renderDirSwitch();
+  S.settings.learnDir = dir; saveSettings(); renderSeg('dirSwitch', dir);
   if (S.session?.phase === 'ask') showCard(); else if (!S.session) renderLearnSetup();
 }
+
+/* --- Ablauf einer Runde --- */
 function startSession() {
-  const course = $('#learnCourse').value, dir = S.settings.learnDir;
-  const mode = course === RANDOM ? 'all' : $('#learnMode').value;
-  const count = Number($('#learnCount').value) || Infinity;
-  Object.assign(S.settings, { learnCourse: course, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) }); saveSettings();
-  const items = itemsFor(course, dir);
+  const s = S.settings;
+  const random = s.topic === 'vocab' && s.learnCourse === RANDOM;
+  const items = currentItems();
   let queue;
-  if (mode === 'all') queue = shuffle(items.slice());
+  if (random || s.learnMode === 'all') queue = shuffle(items.slice());
   else {
     const now = Date.now();
-    const due = items.filter(it => S.progress[it.key] && S.progress[it.key].due <= now);
-    const fresh = items.filter(it => !S.progress[it.key]).slice(0, Math.max(0, S.settings.newPerDay - newTodayCount()));
-    const d = shuffle(due), total = d.length + fresh.length; let di = 0, fi = 0;
-    queue = [];
-    for (let i = 0; i < total; i++) {
-      const takeFresh = fi < fresh.length && (di >= d.length || (fi + 1) / fresh.length <= (i + 1) / total);
-      queue.push(takeFresh ? fresh[fi++] : d[di++]);
+    const due = shuffle(items.filter(it => S.progress[it.key] && S.progress[it.key].due <= now));
+    const fresh = items.filter(it => !S.progress[it.key]).slice(0, Math.max(0, s.newPerDay - newTodayCount(s.topic)));
+    // neue Karten gleichmäßig zwischen die fälligen streuen
+    queue = []; let di = 0, fi = 0;
+    for (let i = 0, total = due.length + fresh.length; i < total; i++) {
+      const takeFresh = fi < fresh.length && (di >= due.length || (fi + 1) / fresh.length <= (i + 1) / total);
+      queue.push(takeFresh ? fresh[fi++] : due[di++]);
     }
   }
-  queue = queue.slice(0, count);
-  if (!queue.length) { toast(items.length ? 'Heute ist nichts fällig. Wähle „Zufällig“ zum freien Üben.' : 'Keine Karten in dieser Auswahl.'); return; }
+  queue = queue.slice(0, s.learnCount || Infinity);
+  if (!queue.length) { toast(items.length ? 'Heute ist nichts fällig. Wähle „Zufällig“ zum freien Üben.' : 'Nichts zum Lernen in dieser Auswahl.'); return; }
   S.session = { queue, pos: 0, total: queue.length, wrong: [], retries: {}, phase: 'ask' };
-  $('#learnSetup').classList.add('hidden'); $('#learnDone').classList.add('hidden'); $('#learnSession').classList.remove('hidden');
+  $('#learnSetup').classList.add('hidden'); $('#learnDone').classList.add('hidden'); $('#topicSwitch').classList.add('hidden');
+  $('#learnSession').classList.remove('hidden');
   window.scrollTo(0, 0);
   showCard();
 }
 const faVoice = () => ('speechSynthesis' in window) && speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith('fa'));
 function showCard() {
-  const s = S.session, it = s.queue[s.pos], c = it.card;
-  it.dir = S.settings.learnDir; it.key = `${c.id}|${it.dir}`;   // Schalter gilt auch mitten in der Runde
+  const s = S.session;
+  let it = s.queue[s.pos];
+  if (it.rebuild) it = s.queue[s.pos] = { ...it.rebuild(S.settings.learnDir), rebuild: it.rebuild, retry: it.retry }; // Richtungsschalter gilt sofort
   s.phase = 'ask'; s.result = null;
-  const fa = `<div class="fa big" dir="rtl" lang="fa">${esc(c.fa)}</div>`;
-  const de = `<div class="de big">${esc(c.de)}</div>`;
-  const tr = c.translit ? `<div class="translit">${esc(c.translit)}</div>` : '';
-  const voc = c.faVocal && c.faVocal !== c.fa ? `<div class="fa-vocal" dir="rtl" lang="fa">${esc(c.faVocal)}</div>` : '';
-  const notes = c.notes ? `<div class="notes">${esc(c.notes)}</div>` : '';
-  $('#cardFront').innerHTML = it.dir === 'fa-de' ? fa : de;
-  $('#cardBack').innerHTML = (it.dir === 'fa-de' ? voc + de + tr : fa + voc + tr) + notes;
+  $('#cardFront').innerHTML = it.front;
+  $('#cardBack').innerHTML = it.back;
   const p = S.progress[it.key];
-  $('#cardMeta').innerHTML = `<span>${esc(c.course || '')}</span><span>${!p ? 'neu' : 'Fach ' + p.box}</span>`;
+  $('#cardMeta').innerHTML = `<span>${esc(it.meta)}</span><span>${!p ? 'neu' : 'Fach ' + p.box}</span>`;
   $('#cardBack').classList.add('hidden');
   const card = $('#card'); card.className = 'card'; void card.offsetWidth; card.classList.add('enter');
-  $('#speakBtn').classList.toggle('hidden', !(faVoice() && it.dir === 'fa-de'));
+  $('#speakBtn').classList.toggle('hidden', !(faVoice() && !it.toFa));
   const inp = $('#answerInput');
   inp.value = ''; inp.disabled = false;
-  const toFa = it.dir === 'de-fa';
-  inp.dir = toFa ? 'auto' : 'ltr'; inp.lang = toFa ? 'fa' : 'de'; inp.classList.toggle('fa', toFa);
-  $('#answerLabel').textContent = toFa ? 'Auf Persisch' : 'Auf Deutsch';
-  inp.placeholder = toFa ? 'Persische Schrift oder Umschrift' : 'Bedeutung';
+  inp.dir = it.toFa ? 'auto' : 'ltr'; inp.lang = it.toFa ? 'fa' : 'de'; inp.classList.toggle('fa', it.toFa);
+  $('#answerLabel').textContent = it.label;
+  inp.placeholder = it.toFa ? 'Persische Schrift oder Umschrift' : 'Bedeutung';
   $('#answerForm').classList.remove('hidden'); $('#result').classList.add('hidden');
   $('#checkBtn').disabled = false; $('#checkBtn').textContent = 'Prüfen';
   $('#progressFill').style.width = `${(s.pos / s.queue.length) * 100}%`;
@@ -341,7 +435,7 @@ function showCard() {
 }
 function speak() {
   const v = faVoice(); if (!v) return;
-  const u = new SpeechSynthesisUtterance(S.session.queue[S.session.pos].card.fa); u.voice = v; u.lang = v.lang;
+  const u = new SpeechSynthesisUtterance(S.session.queue[S.session.pos].speak); u.voice = v; u.lang = v.lang;
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 
@@ -369,27 +463,23 @@ function lev(a, b) {
   return d[a.length][b.length];
 }
 const tolerance = len => len <= 3 ? 0 : len <= 7 ? 1 : Math.floor(len / 6) + 1;
-/** 'exact' | 'typo' | null */
-function localMatch(answer, expectedList) {
+/** 'exact' | 'typo' | null. Verbformen werden ohne Tippfehler-Toleranz verglichen (miravam ≠ miravim). */
+function localMatch(answer, expected, tolerant) {
   let best = null;
-  for (const e of expectedList) {
+  for (const e of expected) {
     if (!e) continue;
     if (answer === e) return 'exact';
-    if (lev(answer, e) <= tolerance(e.length)) best = 'typo';
+    if (tolerant && lev(answer, e) <= tolerance(e.length)) best = 'typo';
   }
   return best;
 }
 function localGrade(it, answer) {
-  const c = it.card;
-  if (it.dir === 'fa-de') return localMatch(normDe(answer), alts(c.de, normDe));
-  if (hasArabic(answer)) return localMatch(normFa(answer), [...alts(c.fa, normFa), ...alts(c.faVocal, normFa)]);
-  return localMatch(normLat(answer), alts(c.translit, normLat));
+  if (it.accept.de) return localMatch(normDe(answer), it.accept.de, it.tolerant);
+  return hasArabic(answer) ? localMatch(normFa(answer), it.accept.fa, it.tolerant) : localMatch(normLat(answer), it.accept.lat, it.tolerant);
 }
 async function claudeGrade(it, answer) {
-  const c = it.card;
-  const asked = it.dir === 'fa-de' ? `das persische Wort „${c.fa}“ (${c.translit || ''}) auf Deutsch` : `das deutsche Wort „${c.de}“ auf Persisch`;
-  const prompt = `Du bewertest Antworten in einem Vokabeltrainer Persisch–Deutsch. Gefragt war ${asked}.
-Musterlösung: Persisch „${c.fa}“, Umschrift „${c.translit || '–'}“, Deutsch „${c.de}“${c.notes ? `, Notiz: ${c.notes}` : ''}.
+  const prompt = `Du bewertest Antworten in einem Vokabeltrainer Persisch–Deutsch. Gefragt war ${it.judge}.
+Musterlösung: ${it.solution}.
 Antwort des Lernenden: „${answer}“
 
 Werte als "correct", wenn die Bedeutung stimmt, auch bei kleinen grammatischen Abweichungen (Artikel, Person oder Zahl, Infinitiv statt konjugierter Form oder umgekehrt, Tippfehler, gleichwertiges Synonym, persische Antwort in Umschrift statt Schrift, fehlender Halbabstand oder fehlende Ezâfe). Werte als "wrong", wenn es ein anderes Wort ist oder die Bedeutung nicht stimmt.
@@ -406,15 +496,19 @@ async function checkAnswer(e) {
   e?.preventDefault();
   const s = S.session; if (!s || s.phase !== 'ask') return;
   const answer = $('#answerInput').value.trim();
-  if (!answer) return dontKnow();
+  if (!answer) { toast('Bitte eine Antwort eingeben – oder „Weiß ich nicht“ wählen.'); return; } // schützt vor doppeltem Enter
   s.phase = 'checking';
   const it = s.queue[s.pos];
   const local = localGrade(it, answer);
   if (local) return showResult(true, local === 'exact' ? '' : 'Kleine Abweichung in der Schreibung – richtig gewertet.', answer);
-  if (S.settings.apiKey && navigator.onLine !== false) {
+  // Inhaltliche Prüfung nur bei Bedeutungsfragen; Verbformen und Stämme sind eindeutig.
+  if (it.judge && S.settings.apiKey && navigator.onLine !== false) {
     $('#checkBtn').disabled = true; $('#checkBtn').textContent = 'Prüfe …'; $('#answerInput').disabled = true;
-    try { const r = await claudeGrade(it, answer); return showResult(r.ok, r.feedback, answer); }
-    catch (err) { console.warn(err); return showResult(false, 'Inhaltliche Prüfung gerade nicht möglich – nur wörtlicher Vergleich.', answer); }
+    let r;
+    try { r = await claudeGrade(it, answer); }
+    catch (err) { console.warn(err); r = { ok: false, feedback: 'Inhaltliche Prüfung gerade nicht möglich – nur wörtlicher Vergleich.' }; }
+    if (S.session !== s) return; // Runde wurde während der Prüfung beendet
+    return showResult(r.ok, r.feedback, answer);
   }
   showResult(false, '', answer);
 }
@@ -423,7 +517,7 @@ function dontKnow() {
   showResult(false, '', '');
 }
 function showResult(ok, feedback, answer) {
-  const s = S.session; s.phase = 'result'; s.result = { ok, answer };
+  const s = S.session; s.phase = 'result'; s.result = { ok };
   $('#cardBack').classList.remove('hidden');
   $('#card').className = 'card ' + (ok ? 'is-right' : 'is-wrong');
   $('#speakBtn').classList.toggle('hidden', !faVoice());
@@ -447,17 +541,17 @@ function applyProgress(ok, base) {
   p.reps = (p.reps || 0) + 1; p.last = now;
   return p;
 }
-/** Ergebnis buchen. Falsche Karten kommen in derselben Runde nochmal. */
+/** Ergebnis buchen. Falsche Karten kommen in derselben Runde nochmal (höchstens zweimal). */
 function record(ok) {
   const s = S.session, it = s.queue[s.pos];
   const prev = S.progress[it.key];
   s.prevProgress = prev ? { ...prev } : null;
-  if (!prev) bumpNewToday();
+  if (!prev) bumpNewToday(topicOf(it.key));
   S.progress[it.key] = applyProgress(ok, prev);
   if (!ok) {
     s.wrong.push(it);
     s.retries[it.key] = (s.retries[it.key] || 0) + 1;
-    if (s.retries[it.key] <= 2) s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { ...it, retry: true }); // höchstens 2× pro Runde
+    if (s.retries[it.key] <= 2) s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { ...it, retry: true });
   }
   saveProgress();
 }
@@ -481,12 +575,12 @@ function nextCard() {
 function endSession(aborted) {
   const s = S.session; S.session = null;
   $('#learnSession').classList.add('hidden');
-  $('#learnSetup').classList.remove('hidden'); renderLearnSetup();
+  $('#learnSetup').classList.remove('hidden'); $('#topicSwitch').classList.remove('hidden'); renderLearnSetup();
   if (!aborted && s) {
-    const uniqWrong = [...new Map(s.wrong.map(w => [w.card.id, w.card])).values()];
-    $('#doneText').textContent = `${plural(s.total, 'Karte', 'Karten')} · ${s.total - uniqWrong.length} beim ersten Mal richtig · ${uniqWrong.length} falsch`;
-    $('#doneWrong').innerHTML = uniqWrong.length ? `<h3>Zum Wiederholen</h3><ul class="vocab-list">${uniqWrong.map(c =>
-      `<li class="vitem"><span class="info"><b>${esc(c.de)}</b><span class="translit">${esc(c.translit || '')}</span></span><span class="fa" dir="rtl" lang="fa">${esc(c.faVocal || c.fa)}</span></li>`).join('')}</ul>` : '';
+    const wrong = [...new Map(s.wrong.map(w => [w.key, w.summary])).values()];
+    $('#doneText').textContent = `${plural(s.total, 'Karte', 'Karten')} · ${s.total - wrong.length} beim ersten Mal richtig · ${wrong.length} falsch`;
+    $('#doneWrong').innerHTML = wrong.length ? `<h3>Zum Wiederholen</h3><ul class="vocab-list">${wrong.map(w =>
+      `<li class="vitem"><span class="info"><b>${esc(w.de)}</b><span class="translit">${esc(w.tr || '')}</span></span><span class="fa" dir="rtl" lang="fa">${esc(w.fa)}</span></li>`).join('')}</ul>` : '';
     $('#learnDone').classList.remove('hidden');
     $('#doneTitle').focus();
   } else $('#startBtn').focus();
@@ -958,6 +1052,9 @@ function updatePendingCounts() {
 function renderPending() {
   const wrap = $('#pendingWrap');
   wrap.classList.toggle('hidden', !S.pending.length);
+  // Vorschaubilder nur behalten, solange noch Einträge der Seite offen sind
+  const used = new Set(S.pending.map(p => p.img));
+  for (const k of Object.keys(S.pageImages)) if (!used.has(k)) delete S.pageImages[k];
   if (!S.pending.length) return;
   refreshDups();
   const groups = new Map();
@@ -1067,10 +1164,8 @@ function bind() {
   $$('.tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('#startBtn').onclick = startSession;
   $$('#dirSwitch input').forEach(r => r.onchange = () => setDirection(r.value));
-  $('#learnCourse').onchange = $('#learnMode').onchange = $('#learnCount').onchange = () => {
-    Object.assign(S.settings, { learnCourse: $('#learnCourse').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value) });
-    saveSettings(); renderLearnSetup();
-  };
+  $$('#topicSwitch input').forEach(r => r.onchange = () => setTopic(r.value));
+  $$('#learnSetup select').forEach(sel => sel.onchange = readLearnSetup);
   $('#quitBtn').onclick = () => endSession(true);
   // Klick auf „Farsi“: laufende Runde beenden (Antworten sind schon gespeichert) und zum Startbildschirm
   $('#homeLink').onclick = e => { e.preventDefault(); if (S.session) endSession(true); $('#learnDone').classList.add('hidden'); showView('learn'); };
@@ -1128,7 +1223,7 @@ function bind() {
     const ghChanged = readSettingsForm();
     if (ghChanged) { $('#ghTestResult').textContent = ''; $('#ghTestResult').className = 'test-result'; loadVocab(true); }
     if (e.target.name === 'apiKey') { $('#claudeTestResult').textContent = ''; $('#claudeTestResult').className = 'test-result'; }
-    renderLearnSetup();
+    if (!S.session) renderLearnSetup();
   });
   $('#testGh').onclick = testGithub;
   $('#testClaude').onclick = testClaude;
