@@ -1,5 +1,5 @@
 // Offline-Fähigkeit: erst Netz, bei Fehler Cache. Nur eigene Dateien + Schrift/PDF-Bibliothek.
-const CACHE = 'farsi-v8';
+const CACHE = 'farsi-v9';
 const SHELL = ['./', 'index.html', 'verbs.js', 'app.js', 'style.css', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => {

@@ -54,12 +54,15 @@ function loadSettings() {
     learnCourse: '__random__', learnDir: 'fa-de', learnMode: 'due', learnCount: 20, judgeModel: 'claude-haiku-5-5',
   }, load(K.settings, {}));
   if (typeof S.settings.webSearch === 'boolean') S.settings.webSearch = S.settings.webSearch ? 'uncertain' : 'off';
+  // Seit der Niveau-Auswahl: anspruchsvolle Verben und gemischte Zeiten als Ausgangspunkt (Lernstand B2)
+  if (!S.settings.verbLevel) Object.assign(S.settings, { verbLevel: 'hard', verbTense: 'mix' });
   const valid = (key, allowed, fallback) => { if (!allowed.includes(S.settings[key])) S.settings[key] = fallback; };
   valid('learnDir', ['fa-de', 'de-fa'], 'fa-de');
   valid('topic', ['vocab', 'verbs'], 'vocab');
   valid('verbEx', ['meaning', 'stem', 'conj'], 'conj');
-  valid('verbTense', [...Object.keys(Verbs.TENSES), 'mix'], 'present');
-  valid('verbSet', ['all', 'simple', 'compound'], 'all');
+  valid('verbTense', [...Object.keys(Verbs.TENSES), 'mix'], 'mix');
+  valid('verbSet', ['all', 'simple', 'compound', 'prefixed'], 'all');
+  valid('verbLevel', ['hard', 'mid', 'all'], 'hard');
 }
 const saveSettings = () => store(K.settings, S.settings);
 const hasGh = () => !!(S.settings.owner && S.settings.repo && S.settings.ghToken);
@@ -287,16 +290,17 @@ function meaningItem({ key, fa, faVocal, tr, de, notes, meta, extra = '' }, dir)
 const vocabItem = (c, dir) => meaningItem({ key: c.id, fa: c.fa, faVocal: c.faVocal, tr: c.translit, de: c.de, notes: c.notes, meta: c.course || 'Ohne Kurs' }, dir);
 
 const { VERBS, TENSES, PERSONS, conjugate, tensesFor, presentStem, pastStem, variants } = Verbs;
-const VERB_SETS = { all: () => true, simple: v => v.simple, compound: v => !v.simple };
+const VERB_KIND = { simple: 'Einfaches Verb', compound: 'Zusammengesetztes Verb', prefixed: 'Verb mit Vorsilbe' };
+const VERB_LEVEL = { hard: v => v.level >= 3, mid: v => v.level >= 2, all: () => true };
 function verbHead(v, ask) {
   return faHtml(v.fa) + textLine(`${v.tr} · ${v.de}`, 'translit') + textLine(ask, 'ask');
 }
 /** Verb abfragen: Bedeutung, Gegenwartsstamm oder eine konjugierte Form. */
 function verbItem(v, ex, tense, dir) {
-  const meta = v.simple ? 'Einfaches Verb' : 'Zusammengesetztes Verb';
+  const meta = VERB_KIND[v.kind];
   const persian = (f, accept) => ({ toFa: true, label: 'Auf Persisch', tolerant: false, summary: { fa: f.fa, tr: f.tr, de: v.de }, speak: f.fa, accept });
   if (ex === 'meaning') {
-    const stems = v.simple ? `Stämme: ${pastStem(v).tr} · ${presentStem(v).tr}` : '';
+    const stems = presentStem(v) ? `Stämme: ${pastStem(v).tr} · ${presentStem(v).tr}` : '';
     return meaningItem({ key: `v:${v.id}|meaning`, fa: v.fa, tr: v.tr, de: v.de, notes: stems, meta }, dir);
   }
   if (ex === 'stem') {
@@ -313,7 +317,7 @@ function verbItem(v, ex, tense, dir) {
   const forms = conjugate(v, t);
   if (!forms) return null;
   const p = pickOne(forms.map((f, i) => f ? i : -1).filter(i => i >= 0));
-  const neg = Math.random() < 0.25;
+  const neg = Math.random() < 0.25 && !!conjugate(v, t, true); // Verlaufsformen gibt es nur bejaht
   const all = conjugate(v, t, neg), f = all[p], ok = variants(f, v, t, neg);
   const table = `<table class="conj"><caption class="sr-only">${esc(TENSES[t])}${neg ? ', verneint' : ''}</caption>${all.map((x, i) => x
     ? `<tr${i === p ? ' class="asked"' : ''}><th scope="row">${PERSONS[i]}</th><td dir="rtl" lang="fa" class="fa">${esc(x.fa)}</td><td>${esc(x.tr)}</td></tr>` : '').join('')}</table>`;
@@ -332,8 +336,10 @@ function currentItems() {
   // rebuild: Bedeutungskarten folgen dem Richtungsschalter auch mitten in der Runde
   if (s.topic === 'verbs') {
     const make = v => d => verbItem(v, s.verbEx, s.verbTense, d);
-    return VERBS.filter(VERB_SETS[s.verbEx === 'stem' ? 'simple' : s.verbSet] || VERB_SETS.all)
-      .map(v => { const it = make(v)(dir); return it && (s.verbEx === 'meaning' ? { ...it, rebuild: make(v) } : it); }).filter(Boolean);
+    // zufällige Reihenfolge, schwierigste Verben zuerst
+    const verbs = shuffle(VERBS.filter(v => VERB_LEVEL[s.verbLevel](v) && (s.verbSet === 'all' || v.kind === s.verbSet)))
+      .sort((a, b) => b.level - a.level);
+    return verbs.map(v => { const it = make(v)(dir); return it && (s.verbEx === 'meaning' ? { ...it, rebuild: make(v) } : it); }).filter(Boolean);
   }
   return uniqueCards(s.learnCourse).map(c => ({ ...vocabItem(c, dir), rebuild: d => vocabItem(c, d) }));
 }
@@ -355,12 +361,11 @@ function renderLearnSetup() {
   sel.innerHTML = `<option value="${RANDOM}">Zufällig aus allen Kursen</option><option value="">Alle Kurse</option>` +
     courses().map(c => `<option>${esc(c)}</option>`).join('');
   if (![...sel.options].some(o => o.value === s.learnCourse)) s.learnCourse = RANDOM;
-  for (const [id, key] of [['learnCourse', 'learnCourse'], ['learnMode', 'learnMode'], ['verbEx', 'verbEx'], ['verbTense', 'verbTense'], ['verbSet', 'verbSet']]) $('#' + id).value = s[key];
+  for (const [id, key] of [['learnCourse', 'learnCourse'], ['learnMode', 'learnMode'], ['verbEx', 'verbEx'], ['verbTense', 'verbTense'], ['verbSet', 'verbSet'], ['verbLevel', 'verbLevel']]) $('#' + id).value = s[key];
   $('#learnCount').value = String(s.learnCount);
   renderSeg('topicSwitch', s.topic); renderSeg('dirSwitch', s.learnDir);
   $$('[data-topic]').forEach(el => el.classList.toggle('hidden', el.dataset.topic !== s.topic));
   $('#verbTenseWrap').classList.toggle('hidden', !verbs || s.verbEx !== 'conj');
-  $('#verbSetWrap').classList.toggle('hidden', !verbs || s.verbEx === 'stem');
   $('#learnModeWrap').classList.toggle('hidden', !verbs && s.learnCourse === RANDOM);
   $('#dirSwitch').classList.toggle('hidden', verbs && s.verbEx !== 'meaning');
   const items = currentItems(), { due, fresh } = counts(items);
@@ -373,7 +378,7 @@ function renderLearnSetup() {
 function readLearnSetup() {
   Object.assign(S.settings, {
     learnCourse: $('#learnCourse').value, learnMode: $('#learnMode').value, learnCount: Number($('#learnCount').value),
-    verbEx: $('#verbEx').value, verbTense: $('#verbTense').value, verbSet: $('#verbSet').value,
+    verbEx: $('#verbEx').value, verbTense: $('#verbTense').value, verbSet: $('#verbSet').value, verbLevel: $('#verbLevel').value,
   });
   saveSettings(); renderLearnSetup();
 }
@@ -1239,6 +1244,8 @@ function bind() {
 }
 
 function init() {
+  // Zeiten-Auswahl aus den Verbdaten, damit Liste und Konjugation nicht auseinanderlaufen
+  $('#verbTense').innerHTML = `<option value="mix">Alle gemischt</option>` + Object.entries(TENSES).map(([k, label]) => `<option value="${k}">${esc(label)}</option>`).join('');
   loadSettings(); fillSettingsForm(); bind();
   S.vocab = normalizeVocab(load(K.vocab, null));
   renderAll(); renderFiles();

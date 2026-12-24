@@ -64,20 +64,30 @@ Websuche (*Einstellungen → Claude*):
 
 ## Verben
 
-Die App bringt 144 Verben mit: 86 einfache Verben (alle gängigen, inklusive der unregelmäßigen Gegenwartsstämme) und 58 häufige zusammengesetzte Verben (mit kardan, šodan, dâdan, zadan, gereftan, dâštan, raftan, âmadan …). Die Liste steht in `verbs.js`, getrennt von deinen Vokabeln.
+Die App bringt 258 Verben mit, getrennt von deinen Vokabeln in `verbs.js`:
+- 123 einfache Verben, darunter gehobene wie پنداشتن, پیوستن, گزیدن und فرمودن
+- 121 zusammengesetzte Verben, von کار کردن bis تأثیر گذاشتن, در نظر گرفتن und پی بردن
+- 14 Verben mit Vorsilbe wie برگشتن, درآوردن und برخاستن (Schreibung: برمی‌گردم)
+
+**Niveau:** Jedes Verb hat eine Stufe (Grundwortschatz, B1, B2+). Voreingestellt ist **„Schwer (B2 und höher)“** mit 123 Verben. Grundverben wie budan oder raftan kommen nur, wenn du ein anderes Niveau wählst, und dann immer nach den schwierigen. Neue Verben werden in zufälliger Reihenfolge eingeführt.
 
 **Übungen**
 - **Konjugieren:** z. B. „رفتن · raftan · gehen – Präsens · wir“ → „mi-ravim“ oder „می‌رویم“. Gelegentlich wird die verneinte Form gefragt. Bei einem Fehler zeigt die Lösung die ganze Zeitform.
-- **Gegenwartsstamm:** z. B. „رفتن – Gegenwartsstamm?“ → „rav“ oder „رو“.
-- **Bedeutung:** Infinitiv ↔ Deutsch, wie bei den Vokabeln (mit Richtungsschalter).
+- **Gegenwartsstamm:** z. B. „برگشتن – Gegenwartsstamm?“ → „bar-gard“.
+- **Bedeutung:** Infinitiv ↔ Deutsch, mit Richtungsschalter.
 
-**Zeiten:** Präsens, Vergangenheit, Verlaufsform der Vergangenheit, Perfekt, Subjunktiv, Imperativ, Futur – einzeln oder gemischt.
+**Zeiten:** Voreingestellt ist „Alle gemischt“. Einzeln wählbar sind:
+- Präsens, Verlaufsform Präsens (dâram mi-ravam)
+- Vergangenheit, Imperfekt (mi-raftam), Verlaufsform Vergangenheit (dâštam mi-raftam)
+- Perfekt, Plusquamperfekt (rafte budam)
+- Subjunktiv, Subjunktiv Perfekt (rafte bâšam)
+- Imperativ, Futur
 
-**Bewertung:** Verbformen werden genau verglichen (miravam ≠ miravim). Gleichwertig sind Schrift/Umschrift, mit/ohne Halbabstand oder Bindestrich, â/a, kh/x, be-/bo- (bokonam = bekonam) und bei kardan/šodan-Verbindungen mit oder ohne be- (kâr konam = kâr bekonam).
+**Bewertung:** Verbformen werden genau verglichen (miravam ≠ miravim). Gleichwertig sind Schrift oder Umschrift, mit oder ohne Halbabstand und Bindestrich, â/a, kh/x und be-/bo- (bokonam = bekonam). Bei kardan- und šodan-Verbindungen zählt auch die Form mit oder ohne be- (kâr konam = kâr bekonam).
 
 **Hinweise**
 - Die Formen sind Schriftsprache (miravam), nicht Umgangssprache (miram).
-- Die Formen werden nach Regeln aus den beiden Stämmen gebildet; Sonderfälle (budan, dâštan, Stämme mit Vokal am Anfang wie âmadan → biyâyam) sind berücksichtigt. Fällt dir eine falsche Form auf, sag Bescheid.
+- Die Formen werden nach Regeln aus den beiden Stämmen gebildet. Sonderfälle sind berücksichtigt: budan, dâštan, Stämme mit Vokal am Anfang (âmadan → biyâyam), Vorsilben ohne be- im Subjunktiv. Fällt dir eine falsche Form auf, sag Bescheid.
 - Neue Karten pro Tag gelten getrennt für Vokabeln und Verben.
 
 ## Kosten
